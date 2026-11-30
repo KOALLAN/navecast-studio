@@ -24,6 +24,7 @@
 #include <QListWidget>
 #include <QMainWindow>
 #include <QMessageBox>
+#include <QRegularExpression>
 #include <QSysInfo>
 #include <QUrl>
 #include <QVBoxLayout>
@@ -279,6 +280,20 @@ void NaveCastPainel::desenhar()
 
 // ---------------- vínculo ----------------
 
+// Defesa extra: o servidor só pode mandar caminhos do próprio estúdio. Um caminho com "@", "//" ou
+// outro formato poderia levar o navegador (ou a fonte do OBS, que tem acesso total ao OBS) para
+// outro site; então o plugin aceita só estes dois formatos.
+static bool caminhoVincular(const std::string &c)
+{
+	static const QRegularExpression re(QStringLiteral("^/diretor/vincular[?]codigo=[A-Z0-9]{4}-[A-Z0-9]{4}$"));
+	return re.match(QString::fromStdString(c)).hasMatch();
+}
+static bool caminhoSala(const std::string &c)
+{
+	static const QRegularExpression re(QStringLiteral("^/[a-z0-9-]{3,32}/obs[?]chave=[A-Za-z0-9%._~-]{8,80}$"));
+	return re.match(QString::fromStdString(c)).hasMatch();
+}
+
 void NaveCastPainel::comecarVinculo()
 {
 	obs_data_t *corpo = obs_data_create();
@@ -293,10 +308,17 @@ void NaveCastPainel::comecarVinculo()
 			detalhe->setText(QString::fromUtf8("Confira a internet e tente de novo."));
 			return;
 		}
+		std::string caminho = obs_data_get_string(d, "caminho");
+		if (!caminhoVincular(caminho)) {
+			estado->setText(QString::fromUtf8("Resposta estranha do estúdio"));
+			detalhe->setText(QString::fromUtf8("Por segurança, o vínculo foi cancelado. Tente de novo mais tarde."));
+			blog(LOG_WARNING, "[NaveCast Studio] caminho de vínculo recusado");
+			return;
+		}
 		codigo = obs_data_get_string(d, "codigo");
 		segredo = obs_data_get_string(d, "segredo");
 		codigoExpira = QDateTime::currentMSecsSinceEpoch() + 10 * 60 * 1000;
-		QDesktopServices::openUrl(QUrl(QString::fromStdString(servidor + obs_data_get_string(d, "caminho"))));
+		QDesktopServices::openUrl(QUrl(QString::fromStdString(servidor + caminho)));
 		conferirTimer.start();
 		desenhar();
 	});
@@ -400,8 +422,10 @@ void NaveCastPainel::atualizarSala()
 			salvar();
 		}
 		std::string link = obs_data_get_string(d, "linkObs");
-		if (!link.empty()) {
+		if (caminhoSala(link)) {
 			garantirFonte(servidor + link);
+		} else if (!link.empty()) {
+			blog(LOG_WARNING, "[NaveCast Studio] link da sala recusado (formato inesperado)");
 		}
 		desenhar();
 	});
