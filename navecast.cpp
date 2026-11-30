@@ -32,6 +32,11 @@
 #include <curl/curl.h>
 #include <thread>
 
+#ifdef _WIN32
+#include <windows.h>
+#include <wincrypt.h>
+#endif
+
 static const char *NOME_FONTE = "Sala do podcast";
 static const char *SERVIDOR_PADRAO = "https://podcast.estudiosnave.com.br";
 
@@ -115,6 +120,47 @@ void NaveCastPainel::requisitar(const std::string &metodo, const std::string &ca
 
 // ---------------- o que fica guardado ----------------
 
+// O token do vínculo fica criptografado pelo Windows para a conta de quem usa o PC (DPAPI): copiar o
+// arquivo navecast.json para outro computador (ou outra conta) não leva o acesso junto.
+static std::string protegerToken(const std::string &t)
+{
+#ifdef _WIN32
+	if (t.empty()) {
+		return "";
+	}
+	DATA_BLOB entrada = {(DWORD)t.size(), (BYTE *)t.data()};
+	DATA_BLOB saida = {0, nullptr};
+	if (!CryptProtectData(&entrada, L"NaveCast Studio", nullptr, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &saida)) {
+		return "";
+	}
+	QByteArray b((const char *)saida.pbData, (int)saida.cbData);
+	LocalFree(saida.pbData);
+	return b.toBase64().toStdString();
+#else
+	return "";
+#endif
+}
+
+static std::string abrirToken(const std::string &p)
+{
+#ifdef _WIN32
+	if (p.empty()) {
+		return "";
+	}
+	QByteArray b = QByteArray::fromBase64(QByteArray::fromStdString(p));
+	DATA_BLOB entrada = {(DWORD)b.size(), (BYTE *)b.data()};
+	DATA_BLOB saida = {0, nullptr};
+	if (!CryptUnprotectData(&entrada, nullptr, nullptr, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &saida)) {
+		return "";
+	}
+	std::string t((const char *)saida.pbData, saida.cbData);
+	LocalFree(saida.pbData);
+	return t;
+#else
+	return "";
+#endif
+}
+
 void NaveCastPainel::carregar()
 {
 	servidor = SERVIDOR_PADRAO;
@@ -131,10 +177,15 @@ void NaveCastPainel::carregar()
 	if (s && *s) {
 		servidor = s; // só para testes (servidor local)
 	}
-	token = obs_data_get_string(d, "token");
+	std::string protegido = obs_data_get_string(d, "tokenProtegido");
+	token = protegido.empty() ? obs_data_get_string(d, "token") : abrirToken(protegido);
+	bool antigo = protegido.empty() && !token.empty(); // versão anterior: token aberto no arquivo
 	estudioNome = obs_data_get_string(d, "estudio");
 	docaMostrada = obs_data_get_bool(d, "docaMostrada");
 	obs_data_release(d);
+	if (antigo) {
+		salvar(); // regrava já criptografado
+	}
 }
 
 void NaveCastPainel::salvar()
@@ -152,7 +203,13 @@ void NaveCastPainel::salvar()
 	if (!d) {
 		d = obs_data_create();
 	}
-	obs_data_set_string(d, "token", token.c_str());
+	std::string protegido = protegerToken(token);
+	if (!protegido.empty() || token.empty()) {
+		obs_data_set_string(d, "tokenProtegido", protegido.c_str());
+		obs_data_erase(d, "token");
+	} else {
+		obs_data_set_string(d, "token", token.c_str()); // sem DPAPI (fora do Windows)
+	}
 	obs_data_set_string(d, "estudio", estudioNome.c_str());
 	obs_data_set_bool(d, "docaMostrada", docaMostrada);
 	obs_data_save_json_safe(d, caminho, "tmp", "bak");
@@ -237,12 +294,15 @@ NaveCastPainel::NaveCastPainel(QWidget *parent) : QFrame(parent)
 	connect(&conferirTimer, &QTimer::timeout, [this] { conferirVinculo(); });
 	salaTimer.setInterval(5 * 60 * 1000); // confere o link da sala a cada 5 minutos
 	connect(&salaTimer, &QTimer::timeout, [this] { atualizarSala(); });
+	comandoTimer.setInterval(60 * 1000);
+	connect(&comandoTimer, &QTimer::timeout, [this] { buscarComando(); });
 
 	carregar();
 	desenhar();
 	obs_frontend_add_event_callback(eventoFrontend, this);
 	if (!token.empty()) {
 		salaTimer.start();
+		comandoTimer.start();
 	}
 }
 
@@ -264,7 +324,7 @@ void NaveCastPainel::desenhar()
 		estado->setText(QString::fromUtf8("Confirme no navegador"));
 		detalhe->setText(QString::fromUtf8("Código: <b style='color:#1fffa9;font-size:15px'>%1</b><br>Entre na sua conta na página que abriu e "
 						   "clique em <b>Vincular este OBS</b>.")
-					 .arg(QString::fromStdString(codigo)));
+					 .arg(QString::fromStdString(codigo).toHtmlEscaped()));
 		botaoPrincipal->setText(QString::fromUtf8("Cancelar"));
 		botaoPainel->setVisible(false);
 		botaoDesvincular->setVisible(false);
@@ -361,6 +421,7 @@ void NaveCastPainel::conferirVinculo()
 			salvar();
 			desenhar();
 			salaTimer.start();
+			comandoTimer.start();
 			atualizarSala();
 		} else if (situacao == "vencido") {
 			codigo.clear();
@@ -385,6 +446,7 @@ void NaveCastPainel::desvincular()
 	estudioNome.clear();
 	ultimoLink.clear();
 	salaTimer.stop();
+	comandoTimer.stop();
 	salvar();
 	desenhar();
 }
@@ -402,6 +464,7 @@ void NaveCastPainel::atualizarSala()
 			token.clear();
 			estudioNome.clear();
 			salaTimer.stop();
+			comandoTimer.stop();
 			salvar();
 			desenhar();
 			estado->setText(QString::fromUtf8("O OBS foi desvinculado"));
@@ -409,7 +472,7 @@ void NaveCastPainel::atualizarSala()
 		}
 		if (status == 403) {
 			estado->setText(QString::fromUtf8("Estúdio pausado"));
-			detalhe->setText(QString::fromUtf8(obs_data_get_string(d, "erro")));
+			detalhe->setText(QString::fromUtf8(obs_data_get_string(d, "erro")).toHtmlEscaped());
 			return;
 		}
 		if (status != 200) {
@@ -423,11 +486,42 @@ void NaveCastPainel::atualizarSala()
 		}
 		std::string link = obs_data_get_string(d, "linkObs");
 		if (caminhoSala(link)) {
-			garantirFonte(servidor + link);
+			garantirFonte(servidor + link + "&nc=plugin"); // a página sabe que o plugin cuida da live
 		} else if (!link.empty()) {
 			blog(LOG_WARNING, "[NaveCast Studio] link da sala recusado (formato inesperado)");
 		}
 		desenhar();
+	});
+}
+
+// Iniciar/Parar a live pedido pelo painel do diretor: o servidor guarda o comando e o plugin busca
+// (canal autenticado com o token). Com o painel aberto, pergunta a cada 3 s; fechado, a cada minuto.
+void NaveCastPainel::buscarComando()
+{
+	if (token.empty()) {
+		return;
+	}
+	requisitar("GET", "/api/obs/comando", "", [this](long status, obs_data_t *d) {
+		if (status != 200) {
+			return; // desvinculado, pausado ou sem internet: atualizarSala() cuida do resto
+		}
+		int intervalo = obs_data_get_bool(d, "rapido") ? 3000 : 60 * 1000;
+		if (comandoTimer.interval() != intervalo) {
+			comandoTimer.setInterval(intervalo);
+		}
+		obs_data_t *c = obs_data_get_obj(d, "comando");
+		if (!c) {
+			return;
+		}
+		std::string acao = obs_data_get_string(c, "acao");
+		obs_data_release(c);
+		if (acao == "iniciar" && !obs_frontend_streaming_active()) {
+			blog(LOG_INFO, "[NaveCast Studio] o painel pediu: iniciar a live");
+			obs_frontend_streaming_start();
+		} else if (acao == "parar" && obs_frontend_streaming_active()) {
+			blog(LOG_INFO, "[NaveCast Studio] o painel pediu: parar a live");
+			obs_frontend_streaming_stop();
+		}
 	});
 }
 
@@ -437,10 +531,14 @@ void NaveCastPainel::garantirFonte(const std::string &url)
 	obs_source_t *fonte = obs_get_source_by_name(NOME_FONTE);
 	if (fonte) {
 		obs_data_t *s = obs_source_get_settings(fonte);
-		bool mudou = url != obs_data_get_string(s, "url") || obs_data_get_int(s, "webpage_control_level") != 5;
+		// a versão anterior forçava "Acesso total" (5): agora a live vai pelo plugin, a página só lê
+		bool nivelAntigo = obs_data_get_int(s, "webpage_control_level") == 5;
+		bool mudou = url != obs_data_get_string(s, "url") || nivelAntigo;
 		if (mudou) {
 			obs_data_set_string(s, "url", url.c_str());
-			obs_data_set_int(s, "webpage_control_level", 5); // Acesso total: o painel inicia e para a live
+			if (nivelAntigo) {
+				obs_data_set_int(s, "webpage_control_level", 1);
+			}
 			obs_source_update(fonte, s);
 			blog(LOG_INFO, "[NaveCast Studio] fonte Sala do podcast atualizada com o link novo da sala");
 		}
@@ -460,7 +558,7 @@ void NaveCastPainel::garantirFonte(const std::string &url)
 	obs_data_set_int(s, "width", largura);
 	obs_data_set_int(s, "height", altura);
 	obs_data_set_bool(s, "reroute_audio", true); // o som dos convidados entra no OBS (no mixer)
-	obs_data_set_int(s, "webpage_control_level", 5);
+	obs_data_set_int(s, "webpage_control_level", 1); // só ler o estado (a live é iniciada e parada pelo plugin)
 	obs_data_set_bool(s, "shutdown", false);
 	obs_data_set_bool(s, "restart_when_active", false);
 	fonte = obs_source_create("browser_source", NOME_FONTE, s, nullptr);
