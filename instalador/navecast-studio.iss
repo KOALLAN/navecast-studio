@@ -7,7 +7,7 @@
 ; Compilar: instalador\preparar.ps1 (baixa o OBS oficial conferindo o SHA-256, o portátil e o plugin, e compila)
 ; GPL-2.0 — código-fonte: https://github.com/KOALLAN/navecast-studio
 
-#define Versao "1.0.1"
+#define Versao "1.0.2"
 #define ObsVersao "33.0.3"
 #define ObsInstalador "OBS-Studio-" + ObsVersao + "-Windows-x64-Installer.exe"
 
