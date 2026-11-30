@@ -1,0 +1,33 @@
+name: Instalador NaveCast Studio
+# Compila o instalador (OBS oficial + plugin) com o Inno Setup.
+# - manual (workflow_dispatch): só gera o arquivo para baixar nos artefatos da execução
+# - quando um release é publicado: anexa NaveCast-Studio-Instalador.exe ao release
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  instalador:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inno Setup atualizado
+        run: choco upgrade innosetup -y --no-progress
+      - name: Baixar OBS (SHA-256 conferido) e plugin, compilar
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./instalador/preparar.ps1 -Iscc "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NaveCast-Studio-Instalador
+          path: instalador/saida/NaveCast-Studio-Instalador.exe
+      - name: Anexar ao release
+        if: github.event_name == 'release'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" instalador/saida/NaveCast-Studio-Instalador.exe --clobber --repo "${{ github.repository }}"

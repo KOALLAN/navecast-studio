@@ -31,7 +31,7 @@ $assinatura = Get-AuthenticodeSignature $destObs
 Write-Host "OBS $obsVersao ok: SHA-256 confere; assinatura digital: $($assinatura.Status) ($($assinatura.SignerCertificate.Subject))"
 
 # --- plugin: último build da main que deu certo ---
-$run = gh run list --repo KOALLAN/navecast-studio --branch main --status success --limit 1 --json databaseId,headSha | ConvertFrom-Json
+$run = gh run list --repo KOALLAN/navecast-studio --workflow push.yaml --branch main --status success --limit 1 --json databaseId,headSha | ConvertFrom-Json
 $tmp = Join-Path $baixados "artefato"
 Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
 gh run download $run[0].databaseId --repo KOALLAN/navecast-studio --dir $tmp
