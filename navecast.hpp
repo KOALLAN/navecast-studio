@@ -31,6 +31,7 @@ private:
 	std::string token;
 	std::string estudioNome;
 	std::string ultimoLink;
+	bool docaMostrada = false; // na primeira vez, a doca aparece sozinha (o OBS deixa docas novas escondidas)
 
 	// vínculo em andamento
 	std::string codigo;
@@ -49,6 +50,7 @@ private:
 	void carregar();
 	void salvar();
 	void desenhar();
+	void mostrarDocaPrimeiraVez();
 	void comecarVinculo();
 	void conferirVinculo();
 	void desvincular();

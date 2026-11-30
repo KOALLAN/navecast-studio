@@ -19,6 +19,7 @@
 #include <QDateTime>
 #include <QDesktopServices>
 #include <QDialog>
+#include <QDockWidget>
 #include <QHBoxLayout>
 #include <QListWidget>
 #include <QMainWindow>
@@ -131,6 +132,7 @@ void NaveCastPainel::carregar()
 	}
 	token = obs_data_get_string(d, "token");
 	estudioNome = obs_data_get_string(d, "estudio");
+	docaMostrada = obs_data_get_bool(d, "docaMostrada");
 	obs_data_release(d);
 }
 
@@ -151,6 +153,7 @@ void NaveCastPainel::salvar()
 	}
 	obs_data_set_string(d, "token", token.c_str());
 	obs_data_set_string(d, "estudio", estudioNome.c_str());
+	obs_data_set_bool(d, "docaMostrada", docaMostrada);
 	obs_data_save_json_safe(d, caminho, "tmp", "bak");
 	obs_data_release(d);
 	bfree(caminho);
@@ -415,6 +418,7 @@ void NaveCastPainel::garantirFonte(const std::string &url)
 			obs_data_set_string(s, "url", url.c_str());
 			obs_data_set_int(s, "webpage_control_level", 5); // Acesso total: o painel inicia e para a live
 			obs_source_update(fonte, s);
+			blog(LOG_INFO, "[NaveCast Studio] fonte Sala do podcast atualizada com o link novo da sala");
 		}
 		obs_data_release(s);
 		obs_source_release(fonte);
@@ -453,6 +457,7 @@ void NaveCastPainel::garantirFonte(const std::string &url)
 		obs_source_release(cenaFonte);
 	}
 	obs_source_release(fonte);
+	blog(LOG_INFO, "[NaveCast Studio] fonte Sala do podcast criada na cena atual");
 }
 
 // ---------------- Configurações > Transmissão ----------------
@@ -485,8 +490,34 @@ void NaveCastPainel::abrirAjustesTransmissao()
 void NaveCastPainel::eventoFrontend(enum obs_frontend_event event, void *dados)
 {
 	auto eu = static_cast<NaveCastPainel *>(dados);
+	if (event == OBS_FRONTEND_EVENT_FINISHED_LOADING) {
+		QTimer::singleShot(800, eu, [eu] { eu->mostrarDocaPrimeiraVez(); });
+	}
 	if (event == OBS_FRONTEND_EVENT_FINISHED_LOADING || event == OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGED) {
 		// OBS abriu ou trocou de coleção de cenas: confere se a fonte da sala está lá e com o link certo
 		QTimer::singleShot(1500, eu, [eu] { eu->atualizarSala(); });
 	}
+}
+
+// Na primeira vez que o OBS abre com o plugin, a doca NaveCast Studio aparece encaixada à direita.
+// Depois disso, quem manda é a pessoa (se fechar a doca, ela volta pelo menu Painéis/Docks).
+void NaveCastPainel::mostrarDocaPrimeiraVez()
+{
+	if (docaMostrada) {
+		return;
+	}
+	auto janela = static_cast<QMainWindow *>(obs_frontend_get_main_window());
+	QDockWidget *doca = janela ? janela->findChild<QDockWidget *>(QStringLiteral("NaveCastStudioDock")) : nullptr;
+	if (!doca) {
+		return;
+	}
+	if (!doca->isVisible()) {
+		doca->setFloating(false);
+		janela->addDockWidget(Qt::RightDockWidgetArea, doca);
+		doca->show();
+		doca->raise();
+	}
+	docaMostrada = true;
+	salvar();
+	blog(LOG_INFO, "[NaveCast Studio] doca mostrada na primeira abertura");
 }

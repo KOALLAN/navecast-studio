@@ -281,6 +281,7 @@ MultistreamDock::MultistreamDock(QWidget *parent) : QFrame(parent)
 	mainConfigButton->setFlat(true);
 	mainConfigButton->setCursor(Qt::PointingHandCursor);
 	mainConfigButton->setToolTip(QString::fromUtf8(obs_module_text("MainConfigTooltip")));
+	mainConfigButton->setAccessibleName(QString::fromUtf8(obs_module_text("MainConfigTooltip")));
 	connect(mainConfigButton, &QPushButton::clicked, [] { NaveCastPainel::abrirAjustesTransmissao(); });
 	l2->addWidget(mainConfigButton);
 	l2->addWidget(mainStreamButton);
