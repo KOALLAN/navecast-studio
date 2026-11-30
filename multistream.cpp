@@ -1,5 +1,6 @@
 #include "config-utils.hpp"
 #include "multistream.hpp"
+#include "navecast.hpp"
 #include "obs-module.h"
 #include "version.h"
 #include <obs-frontend-api.h>
@@ -19,8 +20,8 @@ extern "C" {
 }
 
 OBS_DECLARE_MODULE()
-OBS_MODULE_AUTHOR("Aitum");
-OBS_MODULE_USE_DEFAULT_LOCALE("aitum-multistream", "en-US")
+OBS_MODULE_AUTHOR("Estúdios Nave");
+OBS_MODULE_USE_DEFAULT_LOCALE("navecast-studio", "pt-BR")
 
 static MultistreamDock *multistream_dock = nullptr;
 
@@ -47,32 +48,23 @@ bool version_info_downloaded(void *param, struct file_download_data *file)
 bool obs_module_load(void)
 {
 	if (obs_get_module("aitum-stream-suite")) {
-		blog(LOG_ERROR, "[Aitum Multistream] Aitum Stream Suite detected, please uninstall it to use Aitum Multistream.");
+		blog(LOG_ERROR, "[NaveCast Studio] Aitum Stream Suite detected, please uninstall it to use NaveCast Studio.");
 		return false;
 	}
-	blog(LOG_INFO, "[Aitum-Multistream] loaded version %s", PROJECT_VERSION);
+	blog(LOG_INFO, "[NaveCast Studio] loaded version %s", PROJECT_VERSION);
 
 	const auto main_window = static_cast<QMainWindow *>(obs_frontend_get_main_window());
 	multistream_dock = new MultistreamDock(main_window);
-	obs_frontend_add_dock_by_id("AitumMultistreamDock", obs_module_text("AitumMultistream"), multistream_dock);
-
-	std::string url = "https://api.aitum.tv/plugin/multi?version=" PROJECT_VERSION;
-	const char *pguid = config_get_string(obs_frontend_get_app_config(), "General", "InstallGUID");
-	if (pguid) {
-		url += "&uuid=";
-		url += pguid;
-	}
-
-
-	version_update_info =
-		update_info_create_single("[Aitum Multistream]", "OBS", url.c_str(), version_info_downloaded, nullptr);
+	obs_frontend_add_dock_by_id("NaveCastStudioDock", obs_module_text("NaveCastStudio"), multistream_dock);
+	// (o Aitum Multistream original consultava o servidor da Aitum para avisar de versões novas,
+	// mandando o identificador desta instalação do OBS: o NaveCast Studio não faz isso)
 	return true;
 }
 
 void obs_module_post_load()
 {
 	if (obs_get_module("aitum-stream-suite")) {
-		obs_frontend_remove_dock("AitumMultistreamDock");
+		obs_frontend_remove_dock("NaveCastStudioDock");
 		if (multistream_dock) {
 			multistream_dock->deleteLater();
 		}
@@ -95,7 +87,7 @@ void obs_module_unload()
 
 const char *obs_module_name(void)
 {
-	return obs_module_text("AitumMultistream");
+	return obs_module_text("NaveCastStudio");
 }
 
 void RemoveWidget(QWidget *widget);
@@ -137,7 +129,7 @@ void MultistreamDock::outputButtonStyle(QPushButton *button)
 
 	std::string baseStyles = "min-width: 30px; padding: 2px 10px; border-width: 2px;";
 
-	button->setStyleSheet(QString::fromUtf8(baseStyles + (button->isChecked() ? "background: rgb(0,210,153);" : "")));
+	button->setStyleSheet(QString::fromUtf8(baseStyles + (button->isChecked() ? "background: #1fffa9; color: #04140d;" : "")));
 
 	button->setIcon(button->isChecked() ? streamActiveIcon : streamInactiveIcon);
 }
@@ -189,6 +181,9 @@ MultistreamDock::MultistreamDock(QWidget *parent) : QFrame(parent)
 	tl->setContentsMargins(0, 0, 0, 0);
 	t->setStyleSheet(QString("padding: 0px; margin:0px;"));
 	t->setLayout(tl);
+
+	// NaveCast: vínculo com o estúdio virtual e a fonte "Sala do podcast"
+	tl->addWidget(new NaveCastPainel);
 
 	// Group for built in canvas
 	auto mainCanvasGroup = new QGroupBox;
@@ -278,6 +273,16 @@ MultistreamDock::MultistreamDock(QWidget *parent) : QFrame(parent)
 	});
 	//streamButton->setSizePolicy(sp2);
 	mainStreamButton->setToolTip(QString::fromUtf8(obs_module_text("Stream")));
+	// configurar a plataforma principal sem procurar nos menus do OBS
+	auto mainConfigButton = new QPushButton;
+	mainConfigButton->setMinimumHeight(24);
+	mainConfigButton->setProperty("themeID", "configIconSmall");
+	mainConfigButton->setProperty("class", "icon-gear");
+	mainConfigButton->setFlat(true);
+	mainConfigButton->setCursor(Qt::PointingHandCursor);
+	mainConfigButton->setToolTip(QString::fromUtf8(obs_module_text("MainConfigTooltip")));
+	connect(mainConfigButton, &QPushButton::clicked, [] { NaveCastPainel::abrirAjustesTransmissao(); });
+	l2->addWidget(mainConfigButton);
 	l2->addWidget(mainStreamButton);
 	mainStreamLayout->addLayout(l2);
 
@@ -337,7 +342,7 @@ MultistreamDock::MultistreamDock(QWidget *parent) : QFrame(parent)
 	configButton->setFlat(true);
 	configButton->setAutoDefault(false);
 	//configButton->setSizePolicy(sp2);
-	configButton->setToolTip(QString::fromUtf8(obs_module_text("AitumMultistreamSettings")));
+	configButton->setToolTip(QString::fromUtf8(obs_module_text("NaveCastStudioSettings")));
 	QPushButton::connect(configButton, &QPushButton::clicked, [this] {
 		if (!configDialog) {
 			configDialog = new OBSBasicSettings((QMainWindow *)obs_frontend_get_main_window());
@@ -369,23 +374,14 @@ MultistreamDock::MultistreamDock(QWidget *parent) : QFrame(parent)
 
 	buttonRow->addWidget(configButton);
 
-	// Contribute Button
-	auto contributeButton = new QPushButton;
-	contributeButton->setMinimumHeight(30);
-	contributeButton->setIcon(ConfigUtils::generateEmojiQIcon("❤️"));
-	contributeButton->setToolTip(QString::fromUtf8(obs_module_text("AitumMultistreamDonate")));
-	QPushButton::connect(contributeButton, &QPushButton::clicked,
-			     [] { QDesktopServices::openUrl(QUrl("https://aitum.tv/contribute")); });
-	buttonRow->addWidget(contributeButton);
-
-	// Aitum Button
-	auto aitumButton = new QPushButton;
-	aitumButton->setMinimumHeight(30);
-	//aitumButton->setSizePolicy(sp2);
-	aitumButton->setIcon(QIcon(":/aitum/media/aitum.png"));
-	aitumButton->setToolTip(QString::fromUtf8("https://aitum.tv"));
-	QPushButton::connect(aitumButton, &QPushButton::clicked, [] { QDesktopServices::openUrl(QUrl("https://aitum.tv")); });
-	buttonRow->addWidget(aitumButton);
+	// Estúdios Nave
+	auto naveButton = new QPushButton;
+	naveButton->setMinimumHeight(30);
+	naveButton->setIcon(QIcon(":/navecast/media/nave.png"));
+	naveButton->setToolTip(QString::fromUtf8("www.estudiosnave.com.br"));
+	QPushButton::connect(naveButton, &QPushButton::clicked,
+			     [] { QDesktopServices::openUrl(QUrl("https://www.estudiosnave.com.br/podcastvirtual/")); });
+	buttonRow->addWidget(naveButton);
 
 	mainLayout->addLayout(buttonRow);
 
@@ -569,9 +565,9 @@ void MultistreamDock::LoadSettingsFile()
 	bfree(path);
 	if (!config) {
 		config = obs_data_create();
-		blog(LOG_WARNING, "[Aitum Multistream] No configuration file loaded");
+		blog(LOG_WARNING, "[NaveCast Studio] No configuration file loaded");
 	} else {
-		blog(LOG_INFO, "[Aitum Multistream] Loaded configuration file");
+		blog(LOG_INFO, "[NaveCast Studio] Loaded configuration file");
 	}
 	partnerBlockTime = obs_data_get_int(config, "partner_block");
 
@@ -597,7 +593,7 @@ void MultistreamDock::LoadSettingsFile()
 		current_config = obs_data_create();
 		obs_data_set_string(current_config, "name", profile);
 		bfree(profile);
-		blog(LOG_INFO, "[Aitum Multistream] profile not found");
+		blog(LOG_INFO, "[NaveCast Studio] profile not found");
 		LoadSettings();
 		return;
 	}
@@ -737,7 +733,7 @@ void MultistreamDock::LoadOutput(obs_data_t *output_data, bool vertical)
 	} else {
 		connect(streamButton, &QPushButton::clicked, [this, streamButton, output_data] {
 			if (streamButton->isChecked()) {
-				blog(LOG_INFO, "[Aitum Multistream] start stream clicked '%s'",
+				blog(LOG_INFO, "[NaveCast Studio] start stream clicked '%s'",
 				     obs_data_get_string(output_data, "name"));
 				if (!StartOutput(output_data, streamButton)) {
 					streamButton->setChecked(false);
@@ -756,7 +752,7 @@ void MultistreamDock::LoadOutput(obs_data_t *output_data, bool vertical)
 					}
 				}
 				if (stop) {
-					blog(LOG_INFO, "[Aitum Multistream] stop stream clicked '%s'",
+					blog(LOG_INFO, "[NaveCast Studio] stop stream clicked '%s'",
 					     obs_data_get_string(output_data, "name"));
 					const char *name2 = obs_data_get_string(output_data, "name");
 					for (auto it = outputs.begin(); it != outputs.end(); it++) {
@@ -823,7 +819,7 @@ void MultistreamDock::SaveSettings()
 	if (!config) {
 		ensure_directory(path);
 		config = obs_data_create();
-		blog(LOG_WARNING, "[Aitum Multistream] New configuration file");
+		blog(LOG_WARNING, "[NaveCast Studio] New configuration file");
 	}
 	obs_data_set_int(config, "partner_block", partnerBlockTime);
 	auto profiles = obs_data_get_array(config, "profiles");
@@ -862,9 +858,9 @@ void MultistreamDock::SaveSettings()
 	obs_data_release(pd);
 
 	if (obs_data_save_json_safe(config, path, "tmp", "bak")) {
-		blog(LOG_INFO, "[Aitum Multistream] Saved settings");
+		blog(LOG_INFO, "[NaveCast Studio] Saved settings");
 	} else {
-		blog(LOG_ERROR, "[Aitum Multistream] Failed saving settings");
+		blog(LOG_ERROR, "[NaveCast Studio] Failed saving settings");
 	}
 	obs_data_release(config);
 	bfree(path);
@@ -914,7 +910,7 @@ bool MultistreamDock::StartOutput(obs_data_t *settings, QPushButton *streamButto
 			auto main_output = obs_frontend_get_streaming_output();
 			if (!obs_output_active(main_output)) {
 				obs_output_release(main_output);
-				blog(LOG_WARNING, "[Aitum Multistream] failed to start stream '%s' because main was not started",
+				blog(LOG_WARNING, "[NaveCast Studio] failed to start stream '%s' because main was not started",
 				     obs_data_get_string(settings, "name"));
 				QMessageBox::warning(this, QString::fromUtf8(obs_module_text("MainOutputNotActive")),
 						     QString::fromUtf8(obs_module_text("MainOutputNotActive")));
@@ -925,7 +921,7 @@ bool MultistreamDock::StartOutput(obs_data_t *settings, QPushButton *streamButto
 			obs_output_release(main_output);
 			if (!venc) {
 				blog(LOG_WARNING,
-				     "[Aitum Multistream] failed to start stream '%s' because encoder index %d was not found",
+				     "[NaveCast Studio] failed to start stream '%s' because encoder index %d was not found",
 				     obs_data_get_string(settings, "name"), vei);
 				QMessageBox::warning(this, QString::fromUtf8(obs_module_text("MainOutputEncoderIndexNotFound")),
 						     QString::fromUtf8(obs_module_text("MainOutputEncoderIndexNotFound")));
@@ -962,7 +958,7 @@ bool MultistreamDock::StartOutput(obs_data_t *settings, QPushButton *streamButto
 			auto main_output = obs_frontend_get_streaming_output();
 			if (!obs_output_active(main_output)) {
 				obs_output_release(main_output);
-				blog(LOG_WARNING, "[Aitum Multistream] failed to start stream '%s' because main was not started",
+				blog(LOG_WARNING, "[NaveCast Studio] failed to start stream '%s' because main was not started",
 				     obs_data_get_string(settings, "name"));
 				QMessageBox::warning(this, QString::fromUtf8(obs_module_text("MainOutputNotActive")),
 						     QString::fromUtf8(obs_module_text("MainOutputNotActive")));
@@ -973,7 +969,7 @@ bool MultistreamDock::StartOutput(obs_data_t *settings, QPushButton *streamButto
 			obs_output_release(main_output);
 			if (!aenc) {
 				blog(LOG_WARNING,
-				     "[Aitum Multistream] failed to start stream '%s' because encoder index %d was not found",
+				     "[NaveCast Studio] failed to start stream '%s' because encoder index %d was not found",
 				     obs_data_get_string(settings, "name"), aei);
 				QMessageBox::warning(this, QString::fromUtf8(obs_module_text("MainOutputEncoderIndexNotFound")),
 						     QString::fromUtf8(obs_module_text("MainOutputEncoderIndexNotFound")));
@@ -999,7 +995,7 @@ bool MultistreamDock::StartOutput(obs_data_t *settings, QPushButton *streamButto
 		venc = main_output ? obs_output_get_video_encoder(main_output) : nullptr;
 		if (!venc || !obs_output_active(main_output)) {
 			obs_output_release(main_output);
-			blog(LOG_WARNING, "[Aitum Multistream] failed to start stream '%s' because main was not started",
+			blog(LOG_WARNING, "[NaveCast Studio] failed to start stream '%s' because main was not started",
 			     obs_data_get_string(settings, "name"));
 			QMessageBox::warning(this, QString::fromUtf8(obs_module_text("MainOutputNotActive")),
 					     QString::fromUtf8(obs_module_text("MainOutputNotActive")));
@@ -1347,7 +1343,7 @@ void MultistreamDock::AskUpdate()
 
 	QMessageBox mb(QMessageBox::Question, QString::fromUtf8(obs_frontend_get_locale_string("Updater.Title")),
 		       QString::fromUtf8(obs_frontend_get_locale_string("Updater.Text")) + " " +
-			       QString::fromUtf8(obs_module_text("AitumMultistream")) + " " + newer_version_available,
+			       QString::fromUtf8(obs_module_text("NaveCastStudio")) + " " + newer_version_available,
 		       QMessageBox::StandardButtons(), main_window);
 	auto update = mb.addButton(QString::fromUtf8(obs_frontend_get_locale_string("Updater.UpdateNow")), QMessageBox::YesRole);
 	auto remind =
@@ -1356,16 +1352,16 @@ void MultistreamDock::AskUpdate()
 	mb.setDefaultButton(remind);
 	mb.exec();
 	if (mb.clickedButton() == update) {
-		QDesktopServices::openUrl(QUrl(QString::fromUtf8("https://aitum.tv/download/multi")));
+		QDesktopServices::openUrl(QUrl(QString::fromUtf8("https://www.estudiosnave.com.br/podcastvirtual/")));
 	} else if (mb.clickedButton() == skip) {
 		if (!config) {
 			config = obs_data_create();
 		}
 		obs_data_set_int(config, "skip_version", sv);
 		if (obs_data_save_json_safe(config, path, "tmp", "bak")) {
-			blog(LOG_INFO, "[Aitum Multistream] Saved settings");
+			blog(LOG_INFO, "[NaveCast Studio] Saved settings");
 		} else {
-			blog(LOG_ERROR, "[Aitum Multistream] Failed saving settings");
+			blog(LOG_ERROR, "[NaveCast Studio] Failed saving settings");
 		}
 	}
 	obs_data_release(config);
@@ -1377,9 +1373,9 @@ void MultistreamDock::LoadWebsocket()
 	if (vendor) {
 		return;
 	}
-	vendor = obs_websocket_register_vendor("aitum-multistream");
+	vendor = obs_websocket_register_vendor("navecast-studio");
 	if (!vendor) {
-		blog(LOG_ERROR, "[Aitum Multistream] Failed to register websocket vendor");
+		blog(LOG_ERROR, "[NaveCast Studio] Failed to register websocket vendor");
 		return;
 	}
 	obs_websocket_vendor_register_request(vendor, "version", vendor_request_version, this);

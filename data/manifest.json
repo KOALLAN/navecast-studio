@@ -1,15 +1,15 @@
 {
-    "display_name": "Aitum Multistream",
-    "id": "7b65690a-1c83-47e8-a0d8-4da89c6cd5e3",
-    "version": "1.0.10",
-    "authors": ["Aitum", "Exeldro"],
-    "name": "aitum-multistream",
-    "description": "A multistream plugin for OBS.",
-    "long_description": "Aitum Multistream allows you to stream everywhere from a single instance of OBS. Twitch, YouTube, TikTok, anywhere and everywhere you want.",
+    "display_name": "NaveCast Studio",
+    "id": "3f6a2c1e-8b4d-4e7a-9c21-5d0e7b9a1f42",
+    "version": "1.0.0",
+    "authors": ["Estúdios Nave", "Aitum", "Exeldro"],
+    "name": "navecast-studio",
+    "description": "Plugin da Estúdios Nave para o OBS: liga o OBS ao estúdio virtual de podcast e transmite para várias plataformas.",
+    "long_description": "O NaveCast Studio vincula o OBS à sua conta do estúdio virtual da Estúdios Nave, cria e mantém atualizada a fonte Sala do podcast e transmite para várias plataformas ao mesmo tempo. Baseado no Aitum Multistream (GPL-2.0).",
     "urls": {
-        "repository": "https://github.com/Aitum/obs-aitum-multistream",
-        "website": "https://aitum.tv/products/multi",
-        "support": "https://aitum.tv/support"
+        "repository": "https://github.com/KOALLAN/navecast-studio",
+        "website": "https://www.estudiosnave.com.br/podcastvirtual/",
+        "support": "mailto:duvidas@estudiosnave.com.br"
     },
     "has_banner": false,
     "has_icon": false

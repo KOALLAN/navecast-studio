@@ -1,4 +1,7 @@
 <RCC>
+  <qresource prefix="/navecast">
+    <file>media/nave.png</file>
+  </qresource>
   <qresource prefix="/aitum">
     <file>media/aitum.png</file>
     <file>media/stream.svg</file>

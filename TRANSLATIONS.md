@@ -1,7 +1,5 @@
-# Translations
+# Traduções
 
-If you'd like to contribute a translation for the Aitum Multistream Plugin into your language, feel free to start a PR.
+O NaveCast Studio vem em português (pt-BR) e inglês (en-US). Os textos ficam em `data/locale/`.
 
-We ask that the following terms are not translated however, mostly as they are "branding" for us and thus should be consistent between languages.
-
-- Aitum
+Créditos das traduções originais do Aitum Multistream: equipe Aitum e colaboradores.
