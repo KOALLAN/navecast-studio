@@ -30,7 +30,10 @@ DisableDirPage=yes
 DisableProgramGroupPage=yes
 DisableReadyMemo=no
 DisableWelcomePage=no
-PrivilegesRequired=admin
+; começa SEM administrador: o modo portátil (já tem OBS) fica todo na pasta do usuário, sem nada
+; elevado; o modo normal (instalar o OBS oficial) se reabre como administrador (/ALLUSERS)
+PrivilegesRequired=lowest
+PrivilegesRequiredOverridesAllowed=commandline
 UsedUserAreasWarning=no
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -81,6 +84,8 @@ Name: "{autoprograms}\NaveCast Studio (OBS {#ObsVersao})"; Filename: "{app}\bin\
 
 [Run]
 Filename: "{tmp}\{#ObsInstalador}"; Parameters: "/S"; StatusMsg: "Instalando o OBS Studio {#ObsVersao} oficial... (pode levar alguns minutos)"; Check: InstalarObsOficial; Flags: waituntilterminated
+; a pasta do plugin no ProgramData: só administradores e o sistema escrevem (usuários comuns só leem)
+Filename: "{sys}\icacls.exe"; Parameters: """{app}"" /inheritance:r /grant:r *S-1-5-32-544:(OI)(CI)F *S-1-5-18:(OI)(CI)F *S-1-5-32-545:(OI)(CI)RX"; StatusMsg: "Protegendo a pasta do plugin..."; Check: ModoNormal; Flags: runhidden waituntilterminated
 Filename: "{code:ObsParaAbrir}"; WorkingDir: "{code:PastaObsParaAbrir}"; Description: "Abrir o OBS Studio com o NaveCast Studio agora"; Flags: postinstall nowait skipifsilent runasoriginaluser; Check: TemObsParaAbrir
 
 [Code]
@@ -233,11 +238,21 @@ begin
 end;
 
 function InitializeSetup(): Boolean;
+var
+  Codigo: Integer;
 begin
   Decidir();
   // fica no registro da instalação (/LOG), para o suporte saber o que foi decidido
-  Log('NaveCast: modo=' + IntToStr(Modo) + ' (1=normal, 2=portátil); OBS encontrado=' + ObsAtual + '; motivo: ' + MotivoCurto);
+  Log('NaveCast: modo=' + IntToStr(Modo) + ' (1=normal, 2=portátil); OBS encontrado=' + ObsAtual + '; motivo: ' + MotivoCurto + '; administrador=' + IntToStr(Ord(IsAdminInstallMode())));
   Result := True;
+  // modo normal (instala o OBS oficial e o plugin no ProgramData): precisa de administrador.
+  // O instalador começou sem: abre de novo como administrador e este para aqui.
+  if (Modo = MODO_NORMAL) and not IsAdminInstallMode() then
+  begin
+    Result := False;
+    if not ShellExec('runas', ExpandConstant('{srcexe}'), '/ALLUSERS ' + GetCmdTail(), '', SW_SHOW, ewNoWait, Codigo) then
+      MsgBox('Para instalar o OBS Studio é preciso a permissão de administrador do Windows. Abra o instalador de novo e clique em Sim quando o Windows perguntar.', mbError, MB_OK);
+  end;
 end;
 
 procedure InitializeWizard();

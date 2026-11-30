@@ -46,6 +46,7 @@ private:
 	QPushButton *botaoDesvincular = nullptr;
 	QTimer conferirTimer;
 	QTimer salaTimer;
+	QTimer comandoTimer; // Iniciar/Parar a live pedido pelo painel (60 s; 3 s com o painel aberto)
 
 	void carregar();
 	void salvar();
@@ -54,6 +55,7 @@ private:
 	void comecarVinculo();
 	void conferirVinculo();
 	void desvincular();
+	void buscarComando();
 	void garantirFonte(const std::string &url);
 	void requisitar(const std::string &metodo, const std::string &caminho, const std::string &corpo,
 			std::function<void(long, obs_data_t *)> aoTerminar);

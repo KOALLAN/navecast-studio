@@ -46,6 +46,10 @@ if(BUILD_OUT_OF_TREE)
   find_package(CURL REQUIRED)
 endif()
 target_link_libraries(${PROJECT_NAME} PRIVATE CURL::libcurl)
+if(OS_WINDOWS)
+  # DPAPI (CryptProtectData): o token do vínculo fica criptografado para a conta do Windows
+  target_link_libraries(${PROJECT_NAME} PRIVATE crypt32)
+endif()
 
 configure_file(${CMAKE_CURRENT_SOURCE_DIR}/version.h.in ${CMAKE_CURRENT_SOURCE_DIR}/version.h)
 
