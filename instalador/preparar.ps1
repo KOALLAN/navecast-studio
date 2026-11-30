@@ -30,6 +30,28 @@ if (-not $esperado -or $hash -ne $esperado) { Remove-Item $destObs; throw "SHA-2
 $assinatura = Get-AuthenticodeSignature $destObs
 Write-Host "OBS $obsVersao ok: SHA-256 confere; assinatura digital: $($assinatura.Status) ($($assinatura.SignerCertificate.Subject))"
 
+# --- OBS portátil (para quem já tem outro OBS): o .zip oficial do mesmo release, também conferido ---
+$nomeZip = "OBS-Studio-$obsVersao-Windows-x64.zip"
+$destZip = Join-Path $baixados $nomeZip
+$assetZip = $release.assets | Where-Object { $_.name -eq $nomeZip }
+if (-not $assetZip) { throw "O release $obsVersao do OBS não tem $nomeZip" }
+$esperadoZip = ($assetZip.digest -replace '^sha256:', '').ToUpper()
+if (-not (Test-Path $destZip) -or ((Get-FileHash $destZip -Algorithm SHA256).Hash -ne $esperadoZip)) {
+	Write-Host "Baixando $nomeZip ..."
+	Invoke-WebRequest -Uri $assetZip.browser_download_url -OutFile $destZip -UseBasicParsing
+}
+$hashZip = (Get-FileHash $destZip -Algorithm SHA256).Hash
+if (-not $esperadoZip -or $hashZip -ne $esperadoZip) { Remove-Item $destZip; throw "SHA-256 do OBS portátil não confere (esperado $esperadoZip, veio $hashZip)" }
+$pastaPortatil = Join-Path $baixados "obs-portatil"
+Remove-Item -Recurse -Force $pastaPortatil -ErrorAction SilentlyContinue
+Expand-Archive $destZip $pastaPortatil
+$assinaturaExe = Get-AuthenticodeSignature (Join-Path $pastaPortatil "bin\64bit\obs64.exe")
+Write-Host "OBS portátil $obsVersao ok: SHA-256 confere; obs64.exe assinado: $($assinaturaExe.Status)"
+
+# o Inno Setup lê o script como UTF-8 só com BOM
+$textoIss = [IO.File]::ReadAllText((Join-Path $aqui "navecast-studio.iss"), [Text.Encoding]::UTF8)
+[IO.File]::WriteAllText((Join-Path $aqui "navecast-studio.iss"), $textoIss, (New-Object Text.UTF8Encoding $true))
+
 # --- plugin: último build da main que deu certo ---
 $run = gh run list --repo KOALLAN/navecast-studio --workflow push.yaml --branch main --status success --limit 1 --json databaseId,headSha | ConvertFrom-Json
 $tmp = Join-Path $baixados "artefato"

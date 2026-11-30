@@ -1,6 +1,10 @@
 ﻿; Instalador do NaveCast Studio (Estúdios Nave)
-; Coloca no computador o OBS Studio oficial (se faltar ou estiver antigo) e o plugin NaveCast Studio.
-; Compilar: ISCC.exe instalador\navecast-studio.iss   (antes: instalador\preparar.ps1 baixa o OBS e o plugin)
+; Decide sozinho e explica para a pessoa:
+;   - computador SEM OBS Studio  -> instala o OBS Studio 33.0.3 oficial e o plugin nele
+;   - computador que JÁ TEM OBS  -> instala um OBS Studio 33.0.3 PORTÁTIL separado, com o plugin
+;                                   (o OBS da pessoa, com cenas, plugins e configurações, não é tocado)
+;   - reinstalação: atualiza no mesmo lugar da instalação anterior
+; Compilar: instalador\preparar.ps1 (baixa o OBS oficial conferindo o SHA-256, o portátil e o plugin, e compila)
 ; GPL-2.0 — código-fonte: https://github.com/KOALLAN/navecast-studio
 
 #define Versao "1.0.0"
@@ -20,12 +24,14 @@ VersionInfoCompany=Estudios Nave
 VersionInfoDescription=Instalador do NaveCast Studio (OBS Studio + plugin)
 VersionInfoProductName=NaveCast Studio
 VersionInfoVersion={#Versao}
-DefaultDirName={commonappdata}\obs-studio\plugins\navecast-studio
+DefaultDirName={code:PastaDestino}
+UsePreviousAppDir=no
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 DisableReadyMemo=no
 DisableWelcomePage=no
 PrivilegesRequired=admin
+UsedUserAreasWarning=no
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
@@ -33,7 +39,7 @@ OutputDir=saida
 OutputBaseFilename=NaveCast-Studio-Instalador
 SetupIconFile=arte\navecast.ico
 UninstallDisplayIcon={app}\navecast.ico
-UninstallDisplayName=NaveCast Studio (plugin do OBS)
+UninstallDisplayName=NaveCast Studio
 Compression=lzma2/max
 SolidCompression=no
 WizardStyle=modern dark windows11 hidebevels
@@ -49,26 +55,45 @@ Name: "pt"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
 
 [Messages]
 pt.WelcomeLabel1=Bem-vindo ao NaveCast Studio
-pt.WelcomeLabel2=Este instalador prepara o seu computador para o estúdio virtual de podcast da Estúdios Nave:%n%n• OBS Studio {#ObsVersao} (oficial, de obsproject.com), se o seu OBS faltar ou estiver mais antigo%n• Plugin NaveCast Studio: vincula o OBS ao seu estúdio, cria a fonte "Sala do podcast" e transmite para várias plataformas%n%nFeche o OBS Studio antes de continuar.
+pt.WelcomeLabel2=Este instalador prepara o seu computador para o estúdio virtual de podcast da Estúdios Nave: o OBS Studio {#ObsVersao} com o plugin NaveCast Studio, que vincula o OBS ao seu estúdio, cria a fonte "Sala do podcast" e transmite para várias plataformas.%n%nNa próxima tela, mostramos o que vamos instalar no seu computador e por quê.
 pt.FinishedHeadingLabel=Tudo pronto!
-pt.FinishedLabel=O NaveCast Studio foi instalado.%n%nAbra o OBS Studio: a doca NaveCast Studio aparece à direita. Clique em "Vincular ao meu estúdio" e confirme no navegador.
 pt.ReadyLabel2a=Clique em Instalar para continuar.
 
 [Files]
-Source: "baixados\{#ObsInstalador}"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: PrecisaDoObs
-Source: "baixados\plugin\obs-plugins\64bit\navecast-studio.dll"; DestDir: "{app}\bin\64bit"; Flags: ignoreversion
-Source: "baixados\plugin\data\obs-plugins\navecast-studio\*"; DestDir: "{app}\data"; Flags: ignoreversion recursesubdirs createallsubdirs
+; --- modo normal (sem OBS no computador): OBS oficial + plugin na pasta de plugins do OBS ---
+Source: "baixados\{#ObsInstalador}"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: InstalarObsOficial
+Source: "baixados\plugin\obs-plugins\64bit\navecast-studio.dll"; DestDir: "{app}\bin\64bit"; Flags: ignoreversion; Check: ModoNormal
+Source: "baixados\plugin\data\obs-plugins\navecast-studio\*"; DestDir: "{app}\data"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: ModoNormal
+; --- modo portátil (já tem OBS): OBS 33.0.3 portátil separado, com o plugin dentro ---
+Source: "baixados\obs-portatil\*"; Excludes: "*.pdb"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: ModoPortatil
+Source: "portable_mode.txt"; DestDir: "{app}"; Flags: ignoreversion; Check: ModoPortatil
+Source: "baixados\plugin\obs-plugins\64bit\navecast-studio.dll"; DestDir: "{app}\obs-plugins\64bit"; Flags: ignoreversion; Check: ModoPortatil
+Source: "baixados\plugin\data\obs-plugins\navecast-studio\*"; DestDir: "{app}\data\obs-plugins\navecast-studio"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: ModoPortatil
+; --- nos dois ---
 Source: "arte\navecast.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENCA-GPL-2.0.txt"; Flags: ignoreversion
 Source: "CREDITOS.txt"; DestDir: "{app}"; Flags: ignoreversion
 
+[Icons]
+; o OBS portátil ganha atalhos próprios (o OBS instalado normalmente já cria os dele)
+Name: "{autodesktop}\NaveCast Studio (OBS {#ObsVersao})"; Filename: "{app}\bin\64bit\obs64.exe"; WorkingDir: "{app}\bin\64bit"; IconFilename: "{app}\navecast.ico"; Comment: "OBS Studio {#ObsVersao} com o NaveCast Studio (separado do seu outro OBS)"; Check: ModoPortatil
+Name: "{autoprograms}\NaveCast Studio (OBS {#ObsVersao})"; Filename: "{app}\bin\64bit\obs64.exe"; WorkingDir: "{app}\bin\64bit"; IconFilename: "{app}\navecast.ico"; Comment: "OBS Studio {#ObsVersao} com o NaveCast Studio (separado do seu outro OBS)"; Check: ModoPortatil
+
 [Run]
-Filename: "{tmp}\{#ObsInstalador}"; Parameters: "/S"; StatusMsg: "Instalando o OBS Studio {#ObsVersao}... (pode levar alguns minutos)"; Check: PrecisaDoObs; Flags: waituntilterminated
-Filename: "{code:CaminhoObs}"; WorkingDir: "{code:PastaObs}"; Description: "Abrir o OBS Studio agora"; Flags: postinstall nowait skipifsilent runasoriginaluser; Check: TemObs
+Filename: "{tmp}\{#ObsInstalador}"; Parameters: "/S"; StatusMsg: "Instalando o OBS Studio {#ObsVersao} oficial... (pode levar alguns minutos)"; Check: InstalarObsOficial; Flags: waituntilterminated
+Filename: "{code:ObsParaAbrir}"; WorkingDir: "{code:PastaObsParaAbrir}"; Description: "Abrir o OBS Studio com o NaveCast Studio agora"; Flags: postinstall nowait skipifsilent runasoriginaluser; Check: TemObsParaAbrir
 
 [Code]
+const
+  MODO_NORMAL = 1;     // sem OBS: instala o OBS oficial e o plugin nele
+  MODO_PORTATIL = 2;   // já tem OBS: OBS portátil separado com o plugin
 var
-  ObsAtual: String;
+  Modo: Integer;
+  Motivo: String;      // o porquê, mostrado para a pessoa
+  MotivoCurto: String; // o porquê em uma linha (resumo antes de instalar)
+  ObsAtual: String;    // versão do OBS instalado ('' se não tiver)
+  Atualizando: Boolean;
+  PaginaEscolha: TOutputMsgWizardPage;
 
 function PastaInstalacaoObs(): String;
 var
@@ -81,57 +106,151 @@ begin
     Result := P;
 end;
 
-function CaminhoObs(Param: String): String;
+function ExeObsInstalado(): String;
 begin
   Result := PastaInstalacaoObs() + '\bin\64bit\obs64.exe';
 end;
 
-function PastaObs(Param: String): String;
+function PastaPortatil(): String;
 begin
-  Result := PastaInstalacaoObs() + '\bin\64bit';
+  Result := ExpandConstant('{localappdata}\NaveCast Studio\OBS {#ObsVersao}');
 end;
 
-function TemObs(): Boolean;
+function PastaPluginNormal(): String;
 begin
-  Result := FileExists(CaminhoObs(''));
+  Result := ExpandConstant('{commonappdata}\obs-studio\plugins\navecast-studio');
 end;
 
-// versão do obs64.exe instalado ('' se não tiver)
-function VersaoObs(): String;
+function VersaoObsInstalado(): String;
 var
   V: String;
 begin
   Result := '';
-  if TemObs() and GetVersionNumbersString(CaminhoObs(''), V) then
-    Result := V;
-end;
-
-// compara "33.0.3" com "33.0.3.0" etc.: -1, 0 ou 1
-function ComparaVersao(A, B: String): Integer;
-var
-  NA, NB, PA, PB: Integer;
-begin
-  Result := 0;
-  while (Result = 0) and ((A <> '') or (B <> '')) do
+  if FileExists(ExeObsInstalado()) and GetVersionNumbersString(ExeObsInstalado(), V) then
   begin
-    PA := Pos('.', A);
-    PB := Pos('.', B);
-    if PA = 0 then begin NA := StrToIntDef(A, 0); A := ''; end else begin NA := StrToIntDef(Copy(A, 1, PA - 1), 0); A := Copy(A, PA + 1, 99); end;
-    if PB = 0 then begin NB := StrToIntDef(B, 0); B := ''; end else begin NB := StrToIntDef(Copy(B, 1, PB - 1), 0); B := Copy(B, PB + 1, 99); end;
-    if NA < NB then Result := -1
-    else if NA > NB then Result := 1;
+    Result := V;
+    // "33.0.3.0" -> "33.0.3"
+    if (Length(Result) > 2) and (Copy(Result, Length(Result) - 1, 2) = '.0') then
+      Result := Copy(Result, 1, Length(Result) - 2);
   end;
 end;
 
-function PrecisaDoObs(): Boolean;
+function Simulando(): Boolean;
 begin
-  Result := (ObsAtual = '') or (ComparaVersao(ObsAtual, '{#ObsVersao}') < 0);
+  // só para testes: /SIMULAR=semobs age como num computador sem OBS, mas NÃO roda o instalador do OBS
+  Result := CompareText(ExpandConstant('{param:SIMULAR|}'), 'semobs') = 0;
+end;
+
+procedure Decidir();
+begin
+  ObsAtual := VersaoObsInstalado();
+  Atualizando := False;
+  if Simulando() then
+  begin
+    ObsAtual := '';
+    Modo := MODO_NORMAL;
+    MotivoCurto := 'não há OBS Studio neste computador';
+    Motivo := 'Não encontramos o OBS Studio no seu computador.' + #13#10#13#10 +
+      'Vamos instalar o OBS Studio {#ObsVersao} oficial (de obsproject.com) e, nele, o NaveCast Studio. Depois é só abrir o OBS pelo atalho "OBS Studio".';
+    exit;
+  end;
+  if FileExists(PastaPortatil() + '\bin\64bit\obs64.exe') then
+  begin
+    Modo := MODO_PORTATIL;
+    Atualizando := True;
+    MotivoCurto := 'atualização do OBS portátil instalado antes';
+    Motivo := 'O NaveCast Studio já foi instalado antes neste computador, num OBS Studio portátil separado. Vamos atualizar o plugin nele, no mesmo lugar. Suas cenas e configurações desse OBS continuam.';
+  end
+  else if FileExists(PastaPluginNormal() + '\bin\64bit\navecast-studio.dll') then
+  begin
+    Modo := MODO_NORMAL;
+    Atualizando := True;
+    MotivoCurto := 'atualização do plugin no OBS deste computador';
+    Motivo := 'O NaveCast Studio já foi instalado antes no OBS Studio deste computador. Vamos só atualizar o plugin, no mesmo lugar. O OBS e as suas cenas não mudam.';
+  end
+  else if ObsAtual <> '' then
+  begin
+    Modo := MODO_PORTATIL;
+    MotivoCurto := 'já existe o OBS Studio ' + ObsAtual + ' neste computador, e ele não será alterado';
+    Motivo := 'Encontramos o OBS Studio ' + ObsAtual + ' instalado no seu computador.' + #13#10#13#10 +
+      'Para não mexer nele (suas cenas, plugins e configurações continuam exatamente como estão), vamos instalar um OBS Studio {#ObsVersao} PORTÁTIL, separado, já com o NaveCast Studio.' + #13#10#13#10 +
+      'Ele ganha um atalho próprio na área de trabalho: "NaveCast Studio (OBS {#ObsVersao})". Use esse atalho para as lives do estúdio. O seu OBS de sempre continua abrindo pelo atalho dele.';
+  end
+  else
+  begin
+    Modo := MODO_NORMAL;
+    MotivoCurto := 'não há OBS Studio neste computador';
+    Motivo := 'Não encontramos o OBS Studio no seu computador.' + #13#10#13#10 +
+      'Vamos instalar o OBS Studio {#ObsVersao} oficial (de obsproject.com) e, nele, o NaveCast Studio. Depois é só abrir o OBS pelo atalho "OBS Studio".';
+  end;
+end;
+
+function ModoNormal(): Boolean;
+begin
+  Result := Modo = MODO_NORMAL;
+end;
+
+function ModoPortatil(): Boolean;
+begin
+  Result := Modo = MODO_PORTATIL;
+end;
+
+// computador sem OBS: o OBS oficial entra junto
+function ObsFaltando(): Boolean;
+begin
+  Result := (Modo = MODO_NORMAL) and (ObsAtual = '');
+end;
+
+function InstalarObsOficial(): Boolean;
+begin
+  Result := ObsFaltando() and not Simulando();
+end;
+
+function PastaDestino(Param: String): String;
+begin
+  if Modo = MODO_PORTATIL then
+    Result := PastaPortatil()
+  else
+    Result := PastaPluginNormal();
+end;
+
+function ObsParaAbrir(Param: String): String;
+begin
+  if Modo = MODO_PORTATIL then
+    Result := PastaPortatil() + '\bin\64bit\obs64.exe'
+  else
+    Result := ExeObsInstalado();
+end;
+
+function PastaObsParaAbrir(Param: String): String;
+begin
+  Result := ExtractFileDir(ObsParaAbrir(''));
+end;
+
+function TemObsParaAbrir(): Boolean;
+begin
+  Result := FileExists(ObsParaAbrir(''));
 end;
 
 function InitializeSetup(): Boolean;
 begin
-  ObsAtual := VersaoObs();
+  Decidir();
+  // fica no registro da instalação (/LOG), para o suporte saber o que foi decidido
+  Log('NaveCast: modo=' + IntToStr(Modo) + ' (1=normal, 2=portátil); OBS encontrado=' + ObsAtual + '; motivo: ' + MotivoCurto);
   Result := True;
+end;
+
+procedure InitializeWizard();
+var
+  Titulo: String;
+begin
+  if Modo = MODO_PORTATIL then
+    Titulo := 'OBS Studio {#ObsVersao} portátil, separado do seu OBS'
+  else if ObsFaltando() then
+    Titulo := 'OBS Studio {#ObsVersao} oficial + NaveCast Studio'
+  else
+    Titulo := 'Atualizar o NaveCast Studio';
+  PaginaEscolha := CreateOutputMsgPage(wpWelcome, 'O que vamos instalar', Titulo, Motivo);
 end;
 
 function ObsAberto(): Boolean;
@@ -144,17 +263,52 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
-  if ObsAberto() then
+  // só precisa fechar o OBS quando o plugin vai ser trocado dentro dele (atualização);
+  // no portátil novo, o OBS da pessoa pode continuar aberto
+  if Atualizando and ObsAberto() then
     Result := 'O OBS Studio está aberto. Feche o OBS (Arquivo > Sair) e clique em Voltar e depois em Instalar de novo.';
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssInstall then
+  begin
+    if Modo = MODO_PORTATIL then
+      WizardForm.StatusLabel.Caption := 'Instalando o OBS Studio {#ObsVersao} portátil (separado do seu OBS) e o NaveCast Studio...'
+    else
+      WizardForm.StatusLabel.Caption := 'Instalando o NaveCast Studio...';
+  end;
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if CurPageID = wpFinished then
+  begin
+    if Modo = MODO_PORTATIL then
+      WizardForm.FinishedLabel.Caption := 'O NaveCast Studio foi instalado num OBS Studio {#ObsVersao} portátil, separado do seu OBS de sempre (que não foi alterado).' + #13#10#13#10 +
+        'Abra pelo atalho "NaveCast Studio (OBS {#ObsVersao})" na área de trabalho. A doca NaveCast Studio aparece à direita: clique em "Vincular ao meu estúdio" e confirme no navegador.'
+    else
+      WizardForm.FinishedLabel.Caption := 'O NaveCast Studio foi instalado no OBS Studio.' + #13#10#13#10 +
+        'Abra o OBS Studio: a doca NaveCast Studio aparece à direita. Clique em "Vincular ao meu estúdio" e confirme no navegador.';
+  end;
 end;
 
 function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo, MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
 begin
-  if ObsAtual = '' then
-    Result := 'OBS Studio: será instalado (versão {#ObsVersao}, oficial)'
-  else if PrecisaDoObs() then
-    Result := 'OBS Studio: será atualizado da versão ' + ObsAtual + ' para a {#ObsVersao} (suas cenas e configurações continuam)'
+  if Modo = MODO_PORTATIL then
+  begin
+    Result := 'Modo: OBS Studio {#ObsVersao} PORTÁTIL, separado' + NewLine + NewLine + 'Por quê: ' + MotivoCurto + NewLine + NewLine +
+      'Onde: ' + PastaPortatil();
+  end
   else
-    Result := 'OBS Studio: já instalado (versão ' + ObsAtual + '), nada muda nele';
-  Result := Result + NewLine + NewLine + 'Plugin NaveCast Studio {#Versao}: será instalado' + NewLine + Space + ExpandConstant('{app}');
+  begin
+    Result := 'Modo: OBS Studio instalado normalmente' + NewLine + NewLine + 'Por quê: ' + MotivoCurto + NewLine + NewLine;
+    if Simulando() then
+      Result := Result + '(TESTE: o instalador do OBS NÃO será executado)' + NewLine;
+    if ObsFaltando() then
+      Result := Result + 'OBS Studio {#ObsVersao}: será instalado (oficial)' + NewLine
+    else
+      Result := Result + 'OBS Studio ' + ObsAtual + ': não será alterado' + NewLine;
+    Result := Result + 'Plugin NaveCast Studio {#Versao}: ' + PastaPluginNormal();
+  end;
 end;
