@@ -33,16 +33,16 @@
     },
     "platformConfig": {
         "macos": {
-            "bundleId": "tv.aitum.multi"
+            "bundleId": "br.com.estudiosnave.navecast"
         }
     },
-    "name": "aitum-multistream",
-    "displayName": "Aitum Multistream",
-    "version": "1.0.10",
-    "author": "Aitum",
-    "website": "https://aitum.tv",
-    "email": "support@aitum.tv",
+    "name": "navecast-studio",
+    "displayName": "NaveCast Studio",
+    "version": "1.0.0",
+    "author": "Estúdios Nave",
+    "website": "https://www.estudiosnave.com.br",
+    "email": "duvidas@estudiosnave.com.br",
     "uuids": {
-        "windowsApp": "7E8814F2-03EE-4E2E-8062-A9A184EC0618"
+        "windowsApp": "3F6A2C1E-8B4D-4E7A-9C21-5D0E7B9A1F42"
     }
 }
