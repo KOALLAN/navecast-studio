@@ -1,0 +1,50 @@
+# Prepara e compila o instalador do NaveCast Studio.
+#  1) baixa o instalador OFICIAL do OBS Studio (GitHub obsproject/obs-studio) e confere o SHA-256 publicado no próprio release
+#  2) baixa o plugin compilado no GitHub Actions (último build da branch main que deu certo)
+#  3) compila instalador\navecast-studio.iss com o Inno Setup (ISCC)
+# Uso: powershell -ExecutionPolicy Bypass -File instalador\preparar.ps1 [-Iscc caminho\ISCC.exe] [-SemCompilar]
+param(
+	[string]$Iscc = "",
+	[switch]$SemCompilar
+)
+$ErrorActionPreference = "Stop"
+$aqui = $PSScriptRoot
+$baixados = Join-Path $aqui "baixados"
+New-Item -ItemType Directory -Force $baixados | Out-Null
+
+# --- OBS: a versão está no .iss (#define ObsVersao) ---
+$iss = Get-Content (Join-Path $aqui "navecast-studio.iss") -Raw
+$obsVersao = [regex]::Match($iss, '#define ObsVersao "([^"]+)"').Groups[1].Value
+$nomeObs = "OBS-Studio-$obsVersao-Windows-x64-Installer.exe"
+$destObs = Join-Path $baixados $nomeObs
+$release = gh api "repos/obsproject/obs-studio/releases/tags/$obsVersao" | ConvertFrom-Json
+$asset = $release.assets | Where-Object { $_.name -eq $nomeObs }
+if (-not $asset) { throw "O release $obsVersao do OBS não tem $nomeObs" }
+$esperado = ($asset.digest -replace '^sha256:', '').ToUpper()
+if (-not (Test-Path $destObs) -or ((Get-FileHash $destObs -Algorithm SHA256).Hash -ne $esperado)) {
+	Write-Host "Baixando $nomeObs ..."
+	Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $destObs -UseBasicParsing
+}
+$hash = (Get-FileHash $destObs -Algorithm SHA256).Hash
+if (-not $esperado -or $hash -ne $esperado) { Remove-Item $destObs; throw "SHA-256 do instalador do OBS não confere (esperado $esperado, veio $hash)" }
+$assinatura = Get-AuthenticodeSignature $destObs
+Write-Host "OBS $obsVersao ok: SHA-256 confere; assinatura digital: $($assinatura.Status) ($($assinatura.SignerCertificate.Subject))"
+
+# --- plugin: último build da main que deu certo ---
+$run = gh run list --repo KOALLAN/navecast-studio --branch main --status success --limit 1 --json databaseId,headSha | ConvertFrom-Json
+$tmp = Join-Path $baixados "artefato"
+Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
+gh run download $run[0].databaseId --repo KOALLAN/navecast-studio --dir $tmp
+$zip = Get-ChildItem $tmp -Recurse -Filter "navecast-studio-*-windows-x64.zip" | Select-Object -First 1
+Remove-Item -Recurse -Force (Join-Path $baixados "plugin") -ErrorAction SilentlyContinue
+Expand-Archive $zip.FullName (Join-Path $baixados "plugin")
+Remove-Item -Recurse -Force $tmp
+Write-Host "Plugin do commit $($run[0].headSha.Substring(0,7)) (build $($run[0].databaseId))"
+
+if ($SemCompilar) { return }
+if (-not $Iscc) {
+	$Iscc = @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+}
+& $Iscc (Join-Path $aqui "navecast-studio.iss")
+if ($LASTEXITCODE -ne 0) { throw "ISCC falhou ($LASTEXITCODE)" }
+Get-ChildItem (Join-Path $aqui "saida") | ForEach-Object { "{0}  {1:N1} MB  SHA-256 {2}" -f $_.Name, ($_.Length / 1MB), (Get-FileHash $_.FullName).Hash }

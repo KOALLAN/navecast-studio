@@ -475,8 +475,20 @@ void NaveCastPainel::abrirAjustesTransmissao()
 			for (QWidget *w : QApplication::topLevelWidgets()) {
 				if (w->objectName() == "OBSBasicSettings" && w->isVisible()) {
 					auto lista = w->findChild<QListWidget *>("listWidget");
-					if (lista && lista->currentRow() != 1) {
-						lista->setCurrentRow(1);
+					if (!lista) {
+						continue;
+					}
+					// procura a aba pelo nome traduzido do próprio OBS (a posição muda entre versões:
+					// no OBS 31+ entrou "Aparência" antes de "Transmissão")
+					const char *nomeAba = obs_frontend_get_locale_string("Basic.Settings.Stream");
+					QString alvo = QString::fromUtf8(nomeAba ? nomeAba : "Stream");
+					for (int i = 0; i < lista->count(); i++) {
+						if (lista->item(i)->text() == alvo) {
+							if (lista->currentRow() != i) {
+								lista->setCurrentRow(i);
+							}
+							break;
+						}
 					}
 				}
 			}

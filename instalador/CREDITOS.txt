@@ -1,0 +1,13 @@
+NaveCast Studio — Estúdios Nave
+https://www.estudiosnave.com.br/podcastvirtual/
+Dúvidas: duvidas@estudiosnave.com.br
+
+Licença: GPL-2.0 (veja LICENCA-GPL-2.0.txt)
+Código-fonte do NaveCast Studio: https://github.com/KOALLAN/navecast-studio
+
+O NaveCast Studio é baseado no Aitum Multistream, da equipe Aitum (com Exeldro), também GPL-2.0:
+https://github.com/Aitum/obs-aitum-multistream
+
+Este instalador pode instalar o OBS Studio, que é software livre (GPL-2.0) do projeto OBS:
+https://obsproject.com — código-fonte: https://github.com/obsproject/obs-studio
+O instalador do OBS é o oficial, sem alterações.

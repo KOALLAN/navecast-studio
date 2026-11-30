@@ -15,3 +15,8 @@
 version.h
 cmake/.CMakeBuildNumber
 .ccache.conf
+
+# instalador: downloads e saída ficam fora do git
+/instalador/baixados/
+/instalador/saida/
+/instalador/arte/geradas/*.log.txt
