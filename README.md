@@ -7,6 +7,16 @@ Plugin da **[Estúdios Nave](https://www.estudiosnave.com.br/podcastvirtual/)** 
 - **Transmissão principal:** a engrenagem ao lado de "Transmissão principal" abre as Configurações do OBS direto na aba Transmissão.
 - **Várias plataformas ao mesmo tempo:** YouTube, Twitch, Kick, TikTok, Facebook e qualquer servidor RTMP.
 
+## Instalador (Windows)
+
+O `NaveCast-Studio-Instalador.exe` decide sozinho e explica a escolha na tela:
+
+- **Computador sem OBS:** instala o OBS Studio 33.0.3 oficial e o plugin em `ProgramData\obs-studio\plugins\navecast-studio`.
+- **Computador que já tem OBS:** instala um **OBS Studio 33.0.3 portátil separado** em `%LOCALAPPDATA%\NaveCast Studio\OBS 33.0.3`, com o plugin e um atalho próprio. O OBS da pessoa (cenas, plugins e configurações) não é tocado.
+- **Reinstalação:** atualiza no mesmo lugar.
+
+Os dois OBS vêm do release oficial do projeto OBS, com o SHA-256 conferido (`instalador/preparar.ps1`).
+
 ## Como o vínculo funciona
 
 1. O plugin pede um código de uso único ao servidor do estúdio (`POST /api/obs/vincular`).
