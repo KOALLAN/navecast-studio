@@ -376,8 +376,7 @@ OBSBasicSettings::OBSBasicSettings(QMainWindow *parent) : QDialog(parent)
 	///
 	const auto version =
 		new QLabel(QString::fromUtf8(obs_module_text("Version")) + " " + QString::fromUtf8(PROJECT_VERSION) + " " +
-			   QString::fromUtf8(obs_module_text("MadeBy")) + " <a href=\"https://www.estudiosnave.com.br\">Estúdios Nave</a> · " +
-			   QString::fromUtf8(obs_module_text("BasedOn")));
+			   QString::fromUtf8(obs_module_text("MadeBy")) + " <a href=\"https://www.estudiosnave.com.br\">Estúdios Nave</a>");
 	version->setOpenExternalLinks(true);
 	version->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
 
@@ -1025,6 +1024,11 @@ void OBSBasicSettings::LoadVerticalSettings(bool load)
 		if (!proc_handler_call(ph, "aitum_vertical_get_stream_settings", &cd)) {
 			// Disable button if we don't have vertical
 			verticalAddButton->setEnabled(false);
+			// NaveCast Studio: sem vertical, a página e o atalho de vertical nem aparecem
+			if (listWidget->count() > 2) {
+				listWidget->item(2)->setHidden(true);
+			}
+			generalVerticalButton->hide();
 			calldata_free(&cd);
 			return;
 		}

@@ -146,21 +146,10 @@ auto outputPlatformIconSize = 36;
 // For showing warning for no vertical integration
 void showVerticalWarning(QVBoxLayout *verticalLayout)
 {
-	auto verticalWarning = new QWidget;
-	verticalWarning->setContentsMargins(0, 0, 0, 0);
-
-	auto verticalWarningLayout = new QVBoxLayout;
-	verticalWarningLayout->setContentsMargins(0, 0, 0, 0);
-
-	auto label = new QLabel(QString::fromUtf8(obs_module_text("NoVerticalWarning")));
-	label->setStyleSheet(QString("padding: 0px;"));
-	label->setWordWrap(true);
-	label->setTextFormat(Qt::RichText);
-	label->setOpenExternalLinks(true);
-	verticalWarningLayout->addWidget(label);
-	verticalWarning->setLayout(verticalWarningLayout);
-
-	verticalLayout->addWidget(verticalWarning);
+	// NaveCast Studio: sem transmissão vertical disponível, o quadro "Transmissão vertical" não aparece
+	if (auto quadro = verticalLayout->parentWidget()) {
+		quadro->hide();
+	}
 }
 
 config_t *get_user_config(void)
@@ -1258,6 +1247,9 @@ void MultistreamDock::LoadVerticalOutputs(bool firstLoad)
 	vertical_outputs = (obs_data_array_t *)calldata_ptr(&cd, "outputs");
 
 	calldata_free(&cd);
+	if (auto quadro = verticalCanvasOutputLayout->parentWidget()) {
+		quadro->show(); // a vertical está disponível: o quadro volta
+	}
 	int idx = 0;
 	while (auto item = verticalCanvasOutputLayout->itemAt(idx)) {
 		auto streamGroup = item->widget();
