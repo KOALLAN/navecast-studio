@@ -139,7 +139,7 @@ QDialog#naveAssistente { background: #070b09; }
 #naveAssistente #aDica { font-size: 12px; color: #7d8c85; }
 #naveAssistente #aSelo { background: rgba(31,255,169,0.12); color: #1fffa9; border: 1px solid rgba(31,255,169,0.35);
 	border-radius: 11px; padding: 3px 12px; font-size: 12px; font-weight: bold; }
-#naveAssistente #aOrdem { background: #1fffa9; color: #04140d; border-radius: 11px; padding: 2px 10px; font-size: 12px; font-weight: 900; }
+#naveAssistente #aOrdem { background: #1fffa9; color: #04140d; border-radius: 9px; padding: 1px 9px; font-size: 12px; font-weight: 900; }
 #naveAssistente #aRecomendado { background: rgba(255,207,107,0.14); color: #ffcf6b; border-radius: 9px; padding: 1px 9px; font-size: 11px; font-weight: bold; }
 #naveAssistente #aCartao { background: #0f1613; border: 1px solid #1f2b26; border-radius: 14px; }
 #naveAssistente #aCartaoDestaque { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #0d2a1f, stop:1 #0a1511);
@@ -730,7 +730,7 @@ QWidget *NaveAssistente::paginaEscolha()
 		nome->setAlignment(Qt::AlignCenter);
 		nome->setAttribute(Qt::WA_TransparentForMouseEvents);
 		v->addWidget(nome);
-		auto rec = rotulo(i == 0 ? t("recomendado como principal") : QString(), "aRecomendado", false);
+		auto rec = rotulo(i == 0 ? t("recomendado") : QString(), "aRecomendado", false);
 		rec->setAlignment(Qt::AlignCenter);
 		rec->setAttribute(Qt::WA_TransparentForMouseEvents);
 		if (i != 0) {
@@ -1235,6 +1235,28 @@ Plano NaveAssistente::planoNoTier(int q) const
 	return p;
 }
 
+// alguma plataforma ficou na taxa mínima (4.000) por causa da internet? (abaixo do ideal dela, ou porque a
+// internet baixou a qualidade até 720p 30 fps) -> aviso amarelo
+static bool naMinima(const Plano &p, const Escolha &e, size_t i)
+{
+	return e.ativa && i < p.kbps.size() && p.kbps[i] <= MINIMO_KBPS &&
+	       (idealDe(PLATAFORMAS[e.def], p.qualidade) > MINIMO_KBPS || p.netLimitou);
+}
+
+void NaveAssistente::marcarMinimo(Plano &p) const
+{
+	if (p.estado == 2) {
+		return;
+	}
+	p.minimo = false;
+	for (size_t i = 0; i < escolhas.size(); i++) {
+		p.minimo = p.minimo || naMinima(p, escolhas[i], i);
+	}
+	if (p.estado == 0 && (p.netLimitou || p.minimo)) {
+		p.estado = 1;
+	}
+}
+
 // a melhor qualidade (a partir de maxQ) que a internet comporta
 Plano NaveAssistente::planejar(int maxQ) const
 {
@@ -1246,16 +1268,7 @@ Plano NaveAssistente::planejar(int maxQ) const
 			break;
 		}
 	}
-	if (p.estado != 2) {
-		for (size_t i = 0; i < escolhas.size(); i++) {
-			if (escolhas[i].ativa && p.kbps[i] <= MINIMO_KBPS && idealDe(PLATAFORMAS[escolhas[i].def], p.qualidade) > MINIMO_KBPS) {
-				p.minimo = true;
-			}
-		}
-		if (p.estado == 0 && (p.netLimitou || p.minimo)) {
-			p.estado = 1;
-		}
-	}
+	marcarMinimo(p);
 	return p;
 }
 
@@ -1439,6 +1452,17 @@ static int progressoTeste(void *dados, curl_off_t, curl_off_t, curl_off_t, curl_
 	return (std::chrono::steady_clock::now() > s->fim || s->v->parar.load()) ? 1 : 0;
 }
 
+// no upload, a fila de envio do Windows cresce sozinha e engole vários MB antes de sair de verdade: o
+// velocímetro mostraria mais do que a internet manda. Com uma fila de 512 KB por conexão, o que sai é o que conta.
+static int filaPequena(void *, curl_socket_t s, curlsocktype tipo)
+{
+	if (tipo == CURLSOCKTYPE_IPCXN) {
+		int tam = 512 * 1024;
+		setsockopt(s, SOL_SOCKET, SO_SNDBUF, (const char *)&tam, sizeof(tam));
+	}
+	return CURL_SOCKOPT_OK;
+}
+
 static size_t contarRecebido(char *, size_t s, size_t n, void *dados)
 {
 	static_cast<Conexao *>(dados)->v->bytes += (long long)(s * n);
@@ -1614,6 +1638,7 @@ static double medirUpload(TesteVelocidade &v)
 			struct curl_slist *cab = nullptr;
 			cab = curl_slist_append(cab, "Content-Type: application/octet-stream");
 			cab = curl_slist_append(cab, "Expect:");
+			curl_easy_setopt(c, CURLOPT_SOCKOPTFUNCTION, filaPequena);
 			Conexao cx;
 			cx.v = &v;
 			cx.bloco = &bloco;
@@ -1761,13 +1786,14 @@ void NaveAssistente::testeVelocidade()
 	}).detach();
 	auto amostras = std::make_shared<std::deque<std::pair<double, long long>>>();
 	auto faseVista = std::make_shared<int>(0);
+	auto inicioFase = std::make_shared<double>(0);
 	auto t0 = std::chrono::steady_clock::now();
 	if (!relogioVelocidade) {
 		relogioVelocidade = new QTimer(this);
 		relogioVelocidade->setInterval(100);
 	}
 	relogioVelocidade->disconnect();
-	connect(relogioVelocidade, &QTimer::timeout, this, [this, v, amostras, faseVista, t0] {
+	connect(relogioVelocidade, &QTimer::timeout, this, [this, v, amostras, faseVista, inicioFase, t0] {
 		if (v != velocidade) {
 			return;
 		}
@@ -1775,6 +1801,7 @@ void NaveAssistente::testeVelocidade()
 		double agora = segundosDesde(t0);
 		if (f != *faseVista) {
 			amostras->clear();
+			*inicioFase = agora;
 			if (f >= 1 && *faseVista < 1) {
 				double p = v->ping.load();
 				chipPing->setText(p > 0 ? t("%1 <span style='font-size:12px;color:#8fa39a'>ms</span>").arg((int)std::round(p)) : t("—"));
@@ -1819,7 +1846,7 @@ void NaveAssistente::testeVelocidade()
 				return;
 			}
 		}
-		if (f == 1 || f == 2) {
+		if ((f == 1 || f == 2) && agora - *inicioFase >= 0.8) {
 			long long b = v->bytes.load();
 			amostras->push_back({agora, b});
 			while (amostras->size() > 2 && agora - amostras->front().first > 1.2) {
@@ -2341,9 +2368,7 @@ void NaveAssistente::decidir()
 	if (medido && plano.estado != 2 && maxPc == testeInicio && testeInicio > 0) {
 		// o PC aguentou de primeira a melhor qualidade que a internet comporta: quem limitou foi a internet
 		plano.netLimitou = true;
-		if (plano.estado == 0) {
-			plano.estado = 1;
-		}
+		marcarMinimo(plano);
 	}
 	const Qualidade &q = QUALIDADES[plano.qualidade];
 	int ativas = 0;
@@ -2391,7 +2416,7 @@ void NaveAssistente::decidir()
 	const char *idAviso = "aAvisoVerde";
 	QStringList noMinimo;
 	for (size_t i = 0; i < escolhas.size(); i++) {
-		if (escolhas[i].ativa && plano.kbps[i] <= MINIMO_KBPS && idealDe(PLATAFORMAS[escolhas[i].def], plano.qualidade) > MINIMO_KBPS) {
+		if (naMinima(plano, escolhas[i], i)) {
 			noMinimo << t("<b>%1</b>").arg(nomeDe(escolhas[i]).toHtmlEscaped());
 		}
 	}
@@ -2521,6 +2546,7 @@ QWidget *NaveAssistente::paginaResultado()
 	auto l = new QVBoxLayout(dentro);
 	l->setContentsMargins(0, 0, 8, 0);
 	l->setSpacing(12);
+	rolagem->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
 	l->addWidget(rotulo(t("Etapa 4 · Resultado"), "aSelo", false), 0, Qt::AlignLeft);
 	l->addWidget(rotulo(t("A configuração ideal para você"), "aTitulo"));
 	auto destaque = new QFrame;
@@ -2605,7 +2631,7 @@ static QWidget *linhaTaxa(QWidget *dono, const QPixmap &logo, const QString &nom
 	txt->setSpacing(1);
 	auto nm = rotulo(nome, "aTexto", false);
 	nm->setAttribute(Qt::WA_TransparentForMouseEvents);
-	auto nt = rotulo(nota, "aDica", false);
+	auto nt = rotulo(nota, "aDica");
 	nt->setAttribute(Qt::WA_TransparentForMouseEvents);
 	txt->addWidget(nm);
 	txt->addWidget(nt);
@@ -2654,8 +2680,9 @@ void NaveAssistente::montarAtivas()
 		} else if (plano.estado == 2) {
 			nota = t("abaixo da mínima de 4.000 kbps: a live vai sofrer");
 			cor = VERMELHO;
-		} else if (k <= MINIMO_KBPS && ideal > MINIMO_KBPS) {
-			nota = t("mínima aplicada por causa da internet (ideal: %1)").arg(kbpsTxt(ideal));
+		} else if (naMinima(plano, e, i)) {
+			nota = ideal > MINIMO_KBPS ? t("mínima aplicada por causa da internet (ideal: %1)").arg(kbpsTxt(ideal))
+						   : t("mínima aplicada: a internet baixou a qualidade");
 			cor = AMARELO;
 		} else if (k < ideal && plano.compartilhado) {
 			nota = t("mesma taxa das outras (um codificador para todas)");
@@ -2668,8 +2695,11 @@ void NaveAssistente::montarAtivas()
 		auto b = botao("", "aOpcao");
 		b->setCheckable(true);
 		b->setChecked(e.ativa);
-		b->setEnabled(!e.principal);
 		b->setMinimumHeight(56);
+		if (e.principal) {
+			b->setAttribute(Qt::WA_TransparentForMouseEvents); // a principal fica sempre (sem ficar cinza)
+			b->setCursor(Qt::ArrowCursor);
+		}
 		auto lay = new QVBoxLayout(b);
 		lay->setContentsMargins(0, 0, 0, 0);
 		QLabel *lg = nullptr, *nt = nullptr, *kb = nullptr;
@@ -2713,7 +2743,7 @@ void NaveAssistente::montarAtivas()
 		p.drawEllipse(QPointF(32, 32), 14, 14);
 	}
 	listaAtivas->addWidget(linhaTaxa(this, rec.scaled(28, 28, Qt::KeepAspectRatio, Qt::SmoothTransformation), t("<b>Gravação</b>"),
-					 t("só quando você clicar em Iniciar gravação · MP4 em alta qualidade, não usa a internet"),
+					 t("só quando você grava · MP4 em alta qualidade · não usa a internet"),
 					 kbpsTxt(GRAVACAO_KBPS), t(VERDE)));
 }
 

@@ -248,6 +248,7 @@ private:
 	double usavelKbps() const;
 	Plano planoNoTier(int q) const;
 	Plano planejar(int maxQ) const;
+	void marcarMinimo(Plano &p) const;
 	std::vector<int> codificadoresNoTier(int q) const;
 	int kbpsPrincipal() const;
 	obs_data *configuracaoCodificador(int kbps) const;
