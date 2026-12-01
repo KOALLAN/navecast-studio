@@ -69,6 +69,7 @@ target_sources(${PROJECT_NAME} PRIVATE
   navecast.cpp
   assistente.cpp
   hardware.cpp
+  visual.cpp
   file-updater.c
 	resources.qrc
 	config-dialog.hpp
@@ -79,6 +80,7 @@ target_sources(${PROJECT_NAME} PRIVATE
 	navecast.hpp
 	assistente.hpp
 	hardware.hpp
+	visual.hpp
 	file-updater.h)
 
 if(BUILD_OUT_OF_TREE)

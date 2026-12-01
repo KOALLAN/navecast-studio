@@ -53,6 +53,7 @@ private:
 	QPushButton *botaoDesvincular = nullptr;
 	QPushButton *botaoReanalisar = nullptr;
 	QPushButton *botaoPlataformas = nullptr;
+	QPushButton *botaoVisual = nullptr;
 	QLabel *avisoVersao = nullptr;
 	QPushButton *botaoAtualizar = nullptr;
 	QTimer conferirTimer;
