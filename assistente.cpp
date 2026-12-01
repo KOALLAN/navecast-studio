@@ -1777,11 +1777,21 @@ void NaveAssistente::testeVelocidade()
 	velocimetro->setFase(Velocimetro::Ping);
 	irPara(paginas, P_VELOCIDADE);
 	std::thread([v] {
+		// internet muito rápida termina a fase em 2 s: o resultado fica um pouco na tela antes da próxima
+		auto segurar = [&v](std::chrono::steady_clock::time_point ini) {
+			while (!v->parar.load() && segundosDesde(ini) < 3.6) {
+				std::this_thread::sleep_for(std::chrono::milliseconds(50));
+			}
+		};
 		v->ping = medirPing(*v);
 		v->fase = 1;
+		auto ini = std::chrono::steady_clock::now();
 		v->down = v->parar.load() ? 0 : medirDownload(*v);
+		segurar(ini);
 		v->fase = 2;
+		ini = std::chrono::steady_clock::now();
 		v->up = v->parar.load() ? 0 : medirUpload(*v);
+		segurar(ini);
 		v->fase = 3;
 	}).detach();
 	auto amostras = std::make_shared<std::deque<std::pair<double, long long>>>();
@@ -1846,7 +1856,12 @@ void NaveAssistente::testeVelocidade()
 				return;
 			}
 		}
-		if ((f == 1 || f == 2) && agora - *inicioFase >= 0.8) {
+		double pronto = f == 1 ? v->down.load() : f == 2 ? v->up.load() : 0;
+		if (pronto > 0.05) {
+			// a fase já tem o resultado (segurando na tela)
+			velocimetro->setValor(pronto);
+			(f == 1 ? chipDown : chipUp)->setText(valorMbps(pronto));
+		} else if ((f == 1 || f == 2) && agora - *inicioFase >= 0.8) {
 			long long b = v->bytes.load();
 			amostras->push_back({agora, b});
 			while (amostras->size() > 2 && agora - amostras->front().first > 1.2) {
