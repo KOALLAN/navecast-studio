@@ -1609,12 +1609,19 @@ void NaveAssistente::decidir()
 				.arg(t(q.nome))
 				.arg(plats);
 	} else {
-		texto = t("A Twitch aceita até 6000 kbps, então configuramos <b>%1</b>.").arg(t(q.nome));
+		texto = t("A Twitch aceita até 6000 kbps, então configuramos <b>%1</b>. Para 1080p 60 fps, desmarque a Twitch abaixo e "
+			  "clique em <b>Testar novamente</b>.")
+				.arg(t(q.nome));
 	}
+	bool soTwitch = !(escolhida == 0 || (pcLimitou && netLimitou) || pcLimitou || !medido || netLimitou);
 	if (medido && !netFraca) {
-		texto += t("<br>Com a sua internet, indicamos live em <b>até %1 %2</b> ao mesmo tempo nesta qualidade.")
-				 .arg(cabem)
-				 .arg(cabem == 1 ? t("plataforma") : t("plataformas"));
+		if (cabem >= n + 3) {
+			texto += t("<br>Sua internet tem folga de sobra para transmitir em todas elas ao mesmo tempo.");
+		} else {
+			texto += t("<br>Com a sua internet, indicamos live em <b>até %1 %2</b> ao mesmo tempo nesta qualidade.")
+					 .arg(cabem)
+					 .arg(cabem == 1 ? t("plataforma") : t("plataformas"));
+		}
 	}
 	if (netFraca) {
 		int sugestao = std::max(1, (int)(util / (QUALIDADES[N_QUALIDADES - 1].kbps + AUDIO_KBPS)));
@@ -1623,7 +1630,7 @@ void NaveAssistente::decidir()
 				 .arg(plats)
 				 .arg(kbpsFinal)
 				 .arg(sugestao == 1 ? t("1 plataforma") : t("%1 plataformas").arg(sugestao));
-	} else if (escolhida > 0 && n > 1 && medido) {
+	} else if (escolhida > 0 && n > 1 && medido && !soTwitch) {
 		texto += t("<br>Quer mais qualidade? Desmarque alguma plataforma abaixo e clique em <b>Testar novamente</b>.");
 	}
 	resumoQualidade->setText(t("%1 · %2 kbps").arg(t(q.nome)).arg(kbpsFinal));
@@ -1840,7 +1847,9 @@ void NaveAssistente::aplicar()
 	obs_frontend_reset_video();
 	reiniciarSaidas();
 	salvar(true);
-	const char *pasta = config_get_string(c, "SimpleOutput", "FilePath");
+	// o perfil foi recarregado: a configuração antiga não vale mais (pega a nova)
+	c = obs_frontend_get_profile_config();
+	const char *pasta = c ? config_get_string(c, "SimpleOutput", "FilePath") : nullptr;
 	pastaEscolhida = QDir::toNativeSeparators(QString::fromUtf8(pasta ? pasta : ""));
 	pastaRotulo->setText(pastaEscolhida.isEmpty() ? t("Nenhuma pasta escolhida") : t("📁 <b>%1</b>").arg(pastaEscolhida.toHtmlEscaped()));
 	blog(LOG_INFO, "[NaveCast Studio] assistente aplicou: %s, %d kbps, %s (%ux%u), %d plataforma(s)", q.nome, kbpsFinal,
