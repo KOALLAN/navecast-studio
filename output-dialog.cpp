@@ -422,7 +422,6 @@ QWidget *OutputDialog::WizardServicePage()
 	// row 2
 	auto rowTwo = new QHBoxLayout;
 
-	rowTwo->addWidget(selectionButton("Trovo", platformIconTrovo, 6));
 	rowTwo->addWidget(selectionButton("X (Twitter)", platformIconTwitter, 3));
 	rowTwo->addWidget(selectionButton("Kick", platformIconKick, 1));
 	rowTwo->addWidget(selectionButton(obs_module_text("OtherService"), platformIconUnknown, 4));
