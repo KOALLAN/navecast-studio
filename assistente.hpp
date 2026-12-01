@@ -28,6 +28,7 @@
 class QFrame;
 class QLabel;
 class QLineEdit;
+class QProgressBar;
 class QPushButton;
 class QStackedWidget;
 class QVBoxLayout;
@@ -131,6 +132,8 @@ private:
 	Modo modo;
 	QStackedWidget *paginas = nullptr;
 	QPushButton *botaoComecar = nullptr;
+	QLabel *etapaRotulo = nullptr;    // "ETAPA 2 DE 6 · INTERNET"
+	QProgressBar *barraEtapas = nullptr;
 	QLabel *avisoAtivo = nullptr;
 	// escolha das plataformas
 	std::vector<QPushButton *> botoesPlataforma;
@@ -182,6 +185,11 @@ private:
 	QString pastaEscolhida;
 	// orientações
 	QVBoxLayout *listaOrientacoes = nullptr;
+	QLabel *orientContador = nullptr;
+	QPushButton *orientVoltar = nullptr;
+	QPushButton *orientProximo = nullptr;
+	int orientIdx = 0;
+	int orientTotal = 1;
 
 	std::vector<Escolha> escolhas;
 	InfoPC info;
@@ -258,6 +266,8 @@ private:
 	void aplicar();
 	void reiniciarSaidas();
 	void montarOrientacoes();
+	void mostrarOrientacao(int i);
+	void atualizarEtapa();
 	void depoisDoResultado();
 	void carregarSalvo();
 	void salvar(bool visto);

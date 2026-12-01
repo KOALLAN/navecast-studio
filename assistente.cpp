@@ -10,6 +10,7 @@
 #endif
 #include "assistente.hpp"
 #include "navecast.hpp"
+#include "visual.hpp"
 #include "version.h"
 
 #include <obs-module.h>
@@ -34,6 +35,7 @@
 #include <QLocale>
 #include <QMainWindow>
 #include <QPainter>
+#include <QProgressBar>
 #include <QPropertyAnimation>
 #include <QPushButton>
 #include <QScrollArea>
@@ -94,25 +96,31 @@ struct PlataformaDef {
 static const PlataformaDef PLATAFORMAS[] = {
 	{"youtube", "YouTube", ":/aitum/media/youtube.png", "YouTube - RTMPS", "rtmps://a.rtmps.youtube.com:443/live2",
 	 "https://studio.youtube.com/channel/UC/livestreaming/stream", "https://studio.youtube.com/channel/UC/livestreaming",
-	 "No YouTube Studio, clique em <b>Criar &gt; Transmitir ao vivo</b>, abra a aba <b>Stream</b> e copie a <b>Chave de transmissão</b>.",
-	 true, false, {12000, 10000, 7500, 6000}, "taxa ideal do YouTube"},
+	 "YouTube Studio › <b>Criar › Transmitir ao vivo</b> › copie a <b>Chave de transmissão</b>.",
+	 true, false, {12000, 10000, 7500, 6000}, "ideal do YouTube"},
 	{"twitch", "Twitch", ":/aitum/media/twitch.png", "Twitch", "rtmp://live.twitch.tv/app", "https://dashboard.twitch.tv/settings/stream",
 	 "https://dashboard.twitch.tv/stream-manager",
-	 "No painel da Twitch, abra <b>Configurações &gt; Transmissão</b> e copie a <b>Chave de transmissão principal</b>.", true, false,
-	 {6000, 4500, 4500, 4000}, "máximo indicado pela Twitch"},
+	 "Painel da Twitch › <b>Configurações › Transmissão</b> › copie a <b>Chave principal</b>.", true, false,
+	 {6000, 4500, 4500, 4000}, "máximo da Twitch"},
 	{"kick", "Kick", ":/aitum/media/kick.png", nullptr, "rtmps://fa723fc1b171.global-contribute.live-video.net/app",
 	 "https://kick.com/dashboard/settings/stream", "https://kick.com/dashboard/stream",
-	 "No painel da Kick, abra <b>Configurações &gt; Stream</b> e copie a <b>URL do stream</b> e a <b>Chave do stream</b>.", false, true,
-	 {8000, 6000, 5000, 4000}, "a Kick aceita até 8.000 kbps"},
+	 "Painel da Kick › <b>Configurações › Stream</b> › copie a <b>URL</b> e a <b>Chave</b>.", false, true,
+	 {8000, 6000, 5000, 4000}, "máximo da Kick"},
 	{"facebook", "Facebook", ":/aitum/media/facebook.png", "Facebook Live", "rtmps://rtmp-api.facebook.com:443/rtmp/",
 	 "https://www.facebook.com/live/producer", "https://www.facebook.com/live/producer",
-	 "No Facebook, abra o <b>Live Producer</b>, escolha <b>Software de transmissão</b> e copie a <b>Chave de transmissão</b>.", false,
-	 false, {9000, 6000, 6000, 4000}, "taxa máxima indicada pelo Facebook"},
+	 "<b>Live Producer</b> › <b>Software de transmissão</b> › copie a <b>Chave</b>.", false,
+	 false, {9000, 6000, 6000, 4000}, "máximo do Facebook"},
 	{"rtmp", "Outra (RTMP)", ":/aitum/media/unknown.png", nullptr, "", "", "",
-	 "Na plataforma de destino, copie o <b>endereço do servidor</b> (começa com rtmp:// ou rtmps://) e a <b>chave de transmissão</b>.", false,
-	 true, {8000, 6000, 5000, 4000}, "taxa da tabela da Nave"},
+	 "Na plataforma, copie o <b>servidor</b> (rtmp://…) e a <b>chave</b>.", false,
+	 true, {8000, 6000, 5000, 4000}, "taxa padrão"},
 };
 static const int N_PLATAFORMAS = 5;
+
+// "a conta do YouTube", "a conta da Twitch"
+static QString doDa(const PlataformaDef &d)
+{
+	return QString::fromUtf8(strcmp(d.id, "twitch") == 0 || strcmp(d.id, "kick") == 0 ? "da" : "do");
+}
 
 static int idealDe(const PlataformaDef &d, int q)
 {
@@ -133,6 +141,9 @@ QDialog#naveAssistente { background: #070b09; }
 #naveAssistente QLabel { color: #e9eeec; background: transparent; }
 #naveAssistente QScrollArea, #naveAssistente QScrollArea > QWidget > QWidget { background: transparent; border: 0; }
 #naveAssistente #aTopo { color: #8fa39a; font-size: 12px; font-weight: bold; letter-spacing: 1px; }
+#naveAssistente #aEtapaTopo { color: #1fffa9; font-size: 12px; font-weight: bold; letter-spacing: 1px; }
+#naveAssistente QProgressBar#aBarra { background: #16201c; border: 0; border-radius: 2px; max-height: 4px; }
+#naveAssistente QProgressBar#aBarra::chunk { background: #1fffa9; border-radius: 2px; }
 #naveAssistente #aTitulo { font-size: 25px; font-weight: 900; color: #ffffff; }
 #naveAssistente #aSub { font-size: 14px; color: #aab4af; }
 #naveAssistente #aTexto { font-size: 14px; color: #cfd8d4; }
@@ -547,8 +558,16 @@ NaveAssistente::NaveAssistente(Modo m, QWidget *parent) : QDialog(parent), modo(
 	auto logo = new QLabel;
 	logo->setPixmap(QPixmap(":/navecast/media/nave.png").scaledToHeight(22, Qt::SmoothTransformation));
 	topo->addWidget(logo);
-	topo->addWidget(rotulo(t("NAVECAST STUDIO · ASSISTENTE DE CONFIGURAÇÃO"), "aTopo", false), 1);
+	topo->addWidget(rotulo(t("NAVECAST STUDIO"), "aTopo", false), 1);
+	etapaRotulo = rotulo("", "aEtapaTopo", false);
+	topo->addWidget(etapaRotulo);
 	raiz->addLayout(topo);
+	barraEtapas = new QProgressBar;
+	barraEtapas->setObjectName("aBarra");
+	barraEtapas->setTextVisible(false);
+	barraEtapas->setRange(0, 100);
+	barraEtapas->setFixedHeight(4);
+	raiz->addWidget(barraEtapas);
 
 	paginas = new QStackedWidget;
 	paginas->addWidget(paginaBoasVindas());
@@ -560,6 +579,8 @@ NaveAssistente::NaveAssistente(Modo m, QWidget *parent) : QDialog(parent), modo(
 	paginas->addWidget(paginaGravacao());
 	paginas->addWidget(paginaOrientacoes());
 	raiz->addWidget(paginas, 1);
+	connect(paginas, &QStackedWidget::currentChanged, this, [this](int) { atualizarEtapa(); });
+	atualizarEtapa();
 
 	if (modo == Reanalisar) {
 		setWindowTitle(t("Reanalisar a qualidade — NaveCast Studio"));
@@ -601,6 +622,39 @@ NaveAssistente::~NaveAssistente()
 	}
 }
 
+// "ETAPA 2 DE 6 · INTERNET" no canto, com a barrinha: mostra que o assistente acaba logo
+void NaveAssistente::atualizarEtapa()
+{
+	struct Etapa {
+		std::vector<int> paginas;
+		const char *nome;
+	};
+	std::vector<Etapa> etapas;
+	if (modo == Reanalisar) {
+		etapas = {{{P_VELOCIDADE}, "INTERNET"}, {{P_ANALISE}, "SEU PC"}, {{P_RESULTADO}, "QUALIDADE"}, {{P_GRAVACAO}, "GRAVAÇÕES"}};
+	} else if (modo == Plataformas) {
+		etapas = {{{P_ESCOLHA, P_PLATAFORMA}, "PLATAFORMAS"}, {{P_VELOCIDADE}, "INTERNET"}, {{P_ANALISE}, "SEU PC"},
+			  {{P_RESULTADO}, "QUALIDADE"}, {{P_ORIENTACOES}, "PRONTO"}};
+	} else {
+		etapas = {{{P_ESCOLHA, P_PLATAFORMA}, "PLATAFORMAS"}, {{P_VELOCIDADE}, "INTERNET"}, {{P_ANALISE}, "SEU PC"},
+			  {{P_RESULTADO}, "QUALIDADE"}, {{P_GRAVACAO}, "GRAVAÇÕES"}, {{P_ORIENTACOES}, "PRONTO"}};
+	}
+	int atual = paginas ? paginas->currentIndex() : P_BOAS;
+	for (size_t k = 0; k < etapas.size(); k++) {
+		for (int pg : etapas[k].paginas) {
+			if (pg == atual) {
+				etapaRotulo->setText(t("ETAPA %1 DE %2 · %3").arg(k + 1).arg(etapas.size()).arg(t(etapas[k].nome)));
+				barraEtapas->setValue((int)((k + 1) * 100 / etapas.size()));
+				etapaRotulo->setVisible(true);
+				barraEtapas->setVisible(true);
+				return;
+			}
+		}
+	}
+	etapaRotulo->setVisible(false);
+	barraEtapas->setVisible(false);
+}
+
 void NaveAssistente::keyPressEvent(QKeyEvent *e)
 {
 	if (e->key() == Qt::Key_Escape && testando) {
@@ -637,17 +691,13 @@ QWidget *NaveAssistente::paginaBoasVindas()
 	anim->setPronto(true);
 	l->addWidget(anim, 0, Qt::AlignHCenter);
 	l->addWidget(rotulo(t("Live e gravação"), "aSelo", false), 0, Qt::AlignHCenter);
-	auto tit = rotulo(t("Assistente de configuração para live e gravação"), "aTitulo");
+	auto tit = rotulo(t("Vamos deixar a sua live pronta"), "aTitulo");
 	tit->setAlignment(Qt::AlignCenter);
 	l->addWidget(tit);
-	auto sub = rotulo(t("Vamos configurar as plataformas onde você vai transmitir o seu podcast, testar a velocidade da sua "
-			    "internet e o seu PC e, no fim, deixar o OBS na melhor qualidade para cada plataforma."),
-			  "aSub");
+	auto sub = rotulo(t("Você escolhe onde transmitir. A gente testa a internet e o PC e deixa o OBS configurado."), "aSub");
 	sub->setAlignment(Qt::AlignCenter);
 	l->addWidget(sub);
-	auto dica = rotulo(t("Leva poucos minutos. Durante o teste do PC, a tela do OBS mostra um chuvisco: é normal (o teste não "
-			     "salva nada no seu PC)."),
-			   "aDica");
+	auto dica = rotulo(t("Leva uns 3 minutos. No teste do PC, a tela do OBS mostra um chuvisco: é normal."), "aDica");
 	dica->setAlignment(Qt::AlignCenter);
 	l->addWidget(dica);
 	avisoAtivo = rotulo(t("Pare a live e a gravação antes de começar."), "aAlerta");
@@ -692,11 +742,8 @@ QWidget *NaveAssistente::paginaEscolha()
 	auto w = new QWidget;
 	auto l = new QVBoxLayout(w);
 	l->setSpacing(10);
-	l->addWidget(rotulo(t("Etapa 1 · Plataformas"), "aSelo", false), 0, Qt::AlignLeft);
-	l->addWidget(rotulo(t("Onde você vai transmitir o seu podcast?"), "aTitulo"));
-	l->addWidget(rotulo(t("Clique nas plataformas. A <b>primeira que você marcar é a principal</b> (fica dentro do OBS); as outras "
-			       "recebem a mesma live ao mesmo tempo. Recomendamos o <b>YouTube</b> como principal."),
-			     "aSub"));
+	l->addWidget(rotulo(t("Onde você vai transmitir?"), "aTitulo"));
+	l->addWidget(rotulo(t("Clique nas plataformas. A <b>primeira</b> é a principal."), "aSub"));
 	l->addSpacing(6);
 	auto grade = new QGridLayout;
 	grade->setHorizontalSpacing(14);
@@ -919,13 +966,13 @@ void NaveAssistente::mostrarPlataforma(int i)
 	platEstado = nullptr;
 	platLoginEscolhido = e.login;
 	completarChave(e);
-	platContador->setText(t("Etapa 1 · Plataforma %1 de %2").arg(i + 1).arg(escolhas.size()));
+	platContador->setText(t("Plataforma %1 de %2").arg(i + 1).arg(escolhas.size()));
 	platTitulo->setText(e.principal ? t("%1 <span style='color:#1fffa9'>· principal</span>").arg(t(d.nome)) : t(d.nome));
 	platLogo->setPixmap(logoPlataforma(d, 42));
 	if (e.principal) {
-		platCorpo->addWidget(rotulo(t("A plataforma principal fica dentro do OBS (Configurações &gt; Transmissão)."), "aSub"));
+		platCorpo->addWidget(rotulo(t("A principal fica dentro do OBS."), "aSub"));
 	} else {
-		platCorpo->addWidget(rotulo(t("Esta recebe a mesma live ao mesmo tempo, pelo NaveCast Studio."), "aSub"));
+		platCorpo->addWidget(rotulo(t("Recebe a mesma live, ao mesmo tempo."), "aSub"));
 	}
 
 	// o formulário da chave (e do servidor, quando a plataforma pede)
@@ -938,9 +985,9 @@ void NaveAssistente::mostrarPlataforma(int i)
 	auto cl = new QVBoxLayout(cartao);
 	cl->setContentsMargins(18, 14, 18, 14);
 	cl->setSpacing(8);
-	cl->addWidget(rotulo(t("<b>Onde pegar a chave:</b> ") + t(d.comoChave), "aTexto"));
+	cl->addWidget(rotulo(t("<b>Onde pegar:</b> ") + t(d.comoChave), "aTexto"));
 	if (d.paginaChave && *d.paginaChave) {
-		auto abrirPg = botao(t("Abrir a página da chave no navegador ↗"), "aSecundario");
+		auto abrirPg = botao(t("Abrir a página da chave ↗"), "aSecundario");
 		const char *url = d.paginaChave;
 		connect(abrirPg, &QPushButton::clicked, this, [url] { abrirUrl(url); });
 		cl->addWidget(abrirPg, 0, Qt::AlignLeft);
@@ -972,14 +1019,13 @@ void NaveAssistente::mostrarPlataforma(int i)
 	});
 	linhaChave->addWidget(ver);
 	fl->addLayout(linhaChave);
-	fl->addWidget(rotulo(t("🔒 A chave é como uma senha: não mostre para ninguém. Ela fica só no seu OBS."), "aDica"));
+	fl->addWidget(rotulo(t("🔒 A chave é secreta, como uma senha."), "aDica"));
 
 	if (e.principal && d.login) {
 		// YouTube ou Twitch como principal: conectar a conta (recomendado) ou colar a chave
-		auto opLogin = opcao(t("🔑  <b>Entrar com a conta do %1</b> (recomendado)").arg(t(d.nome)),
-				     t("O OBS abre Configurações &gt; Transmissão: clique em <b>Conectar conta</b> e faça o login. Assim dá para mudar "
-				       "título e descrição de dentro do OBS."));
-		auto opChave = opcao(t("⌨  <b>Colar a chave manualmente</b>"), t("Copie a chave de transmissão no site e cole aqui embaixo."));
+		auto opLogin = opcao(t("🔑  <b>Entrar com a conta %1 %2</b> (recomendado)").arg(doDa(d)).arg(t(d.nome)),
+				     t("Abre o login. Depois, o chat aparece dentro do OBS."));
+		auto opChave = opcao(t("⌨  <b>Colar a chave</b>"), t("Copie a chave no site e cole aqui."));
 		platCorpo->addWidget(opLogin);
 		platCorpo->addWidget(opChave);
 		platEstado = rotulo("", "aResultado");
@@ -996,17 +1042,25 @@ void NaveAssistente::mostrarPlataforma(int i)
 		connect(opLogin, &QPushButton::clicked, this, [this, marcar, dp] {
 			marcar(true);
 			definirServicoPrincipal(*dp, "", "");
-			NaveCastPainel::abrirAjustesTransmissao(); // volta quando a pessoa fecha as configurações
-			bool ok = contaConectada(*dp);
-			platEstado->setText(ok ? t("✓ Conta do %1 conectada no OBS.").arg(t(dp->nome))
-					       : t("Não vimos a conta conectada ainda. Se conectou, clique em Avançar; senão, clique de novo acima."));
-			platEstado->setStyleSheet(ok ? "" : "color: #ffcf6b;");
+			platEstado->setText(t("Abrindo o login %1 %2…").arg(doDa(*dp)).arg(t(dp->nome)));
+			platEstado->setStyleSheet("");
+			QPointer<NaveAssistente> eu = this;
+			// abre direto a janela de login do OBS (sem a janela de Configurações) e volta quando ela fecha
+			visual::conectarConta(dp->servicoObs, [eu, dp](bool conectou) {
+				if (!eu) {
+					return;
+				}
+				bool ok = conectou || contaConectada(*dp);
+				eu->platEstado->setText(ok ? t("✓ Conta conectada! O chat vai aparecer no OBS.")
+							   : t("Login não concluído. Clique de novo ou cole a chave."));
+				eu->platEstado->setStyleSheet(ok ? "" : "color: #ffcf6b;");
+			});
 		});
 		bool jaConectada = contaConectada(d);
 		if (e.login || (jaConectada && e.chave.empty())) {
 			marcar(true);
 			if (jaConectada) {
-				platEstado->setText(t("✓ Conta do %1 conectada no OBS.").arg(t(d.nome)));
+				platEstado->setText(t("✓ Conta %1 %2 conectada no OBS.").arg(doDa(d)).arg(t(d.nome)));
 			}
 		} else {
 			marcar(false);
@@ -1726,12 +1780,9 @@ QWidget *NaveAssistente::paginaVelocidade()
 	auto w = new QWidget;
 	auto l = new QVBoxLayout(w);
 	l->setSpacing(8);
-	l->addWidget(rotulo(t("Etapa 2 · Internet"), "aSelo", false), 0, Qt::AlignLeft);
-	velocTitulo = rotulo(t("Testando a velocidade da sua internet…"), "aTitulo");
+	velocTitulo = rotulo(t("Testando a sua internet…"), "aTitulo");
 	l->addWidget(velocTitulo);
-	l->addWidget(rotulo(t("Medimos o ping, o download e o upload (envio) num servidor de teste de velocidade perto de você. "
-			       "Para a live, o que importa é o <b>upload</b>."),
-			     "aSub"));
+	l->addWidget(rotulo(t("Para a live, o que importa é o <b>upload</b> (envio)."), "aSub"));
 	velocimetro = new Velocimetro;
 	l->addWidget(velocimetro, 0, Qt::AlignHCenter);
 	auto chips = new QHBoxLayout;
@@ -1772,7 +1823,7 @@ void NaveAssistente::testeVelocidade()
 	chipPing->setText(t("…"));
 	chipDown->setText(t("—"));
 	chipUp->setText(t("—"));
-	velocTitulo->setText(t("Testando a velocidade da sua internet…"));
+	velocTitulo->setText(t("Testando a sua internet…"));
 	velocDica->setText(t("Medindo o ping (o tempo de resposta)…"));
 	velocimetro->setFase(Velocimetro::Ping);
 	irPara(paginas, P_VELOCIDADE);
@@ -1886,7 +1937,6 @@ QWidget *NaveAssistente::paginaAnalise()
 	auto w = new QWidget;
 	auto l = new QVBoxLayout(w);
 	l->setSpacing(10);
-	l->addWidget(rotulo(t("Etapa 3 · Seu PC"), "aSelo", false), 0, Qt::AlignLeft);
 	auto cima = new QHBoxLayout;
 	carregador = new CarregadorNave;
 	cima->addWidget(carregador);
@@ -2395,33 +2445,20 @@ void NaveAssistente::decidir()
 	bool pcLimitou = maxPc > testeInicio; // o PC não aguentou a qualidade que a internet permitia
 	QString texto;
 	if (plano.estado == 2) {
-		texto = t("Configuramos <b>%1</b>, a mais leve, para tentar manter a live no ar.").arg(t(q.nome));
+		texto = t("A mais leve, para tentar manter a live no ar.");
 	} else if (pcLimitou) {
-		texto = t("Sua internet comporta mais, mas o PC não aguentou %1 com a live em %2 e a gravação ao mesmo tempo. "
-			  "Configuramos <b>%3</b>, a melhor que ele aguenta sem perder quadros.")
-				.arg(t(QUALIDADES[testeInicio].nome))
-				.arg(plats)
-				.arg(t(q.nome));
+		texto = t("O máximo que o seu PC aguenta com a live e a gravação juntas.");
 	} else if (!medido) {
-		texto = t("Seu PC aguenta <b>%1</b>. Como a internet não foi medida, cada plataforma ficou com a taxa da tabela.").arg(t(q.nome));
+		texto = t("A internet não foi medida: usamos a taxa padrão.");
 	} else if (plano.qualidade == 0) {
-		texto = t("Seu PC aguenta a <b>qualidade máxima</b> com a live e a gravação ao mesmo tempo. Com o upload de %1 Mbps, "
-			  "cada plataforma recebe a maior taxa que cabe (até a ideal de cada uma).")
-				.arg(mbps(uploadMbps));
+		texto = t("Qualidade máxima: o seu PC e a sua internet dão conta.");
 	} else {
-		texto = t("Com o upload de %1 Mbps, a internet comporta <b>%2</b> transmitindo para %3 ao mesmo tempo.")
-				.arg(mbps(uploadMbps))
-				.arg(t(q.nome))
-				.arg(plats);
+		texto = t("O máximo que a sua internet aguenta para %1.").arg(plats);
 	}
-	if (medido && plano.estado != 2) {
-		if (plano.cabem >= n + 3) {
-			texto += t("<br>Sua internet tem folga de sobra para todas essas plataformas.");
-		} else {
-			texto += t("<br>Com a sua internet, indicamos live em <b>até %1 %2</b> ao mesmo tempo nesta qualidade.")
-					 .arg(std::max(1, plano.cabem))
-					 .arg(plano.cabem <= 1 ? t("plataforma") : t("plataformas"));
-		}
+	if (medido && plano.estado != 2 && plano.cabem < n + 3) {
+		texto += t(" Cabem até <b>%1 %2</b> nesta qualidade.")
+				 .arg(std::max(1, plano.cabem))
+				 .arg(plano.cabem <= 1 ? t("plataforma") : t("plataformas"));
 	}
 	resumoQualidade->setText(t(q.nome));
 	resumoTexto->setText(texto);
@@ -2435,44 +2472,31 @@ void NaveAssistente::decidir()
 			noMinimo << t("<b>%1</b>").arg(nomeDe(escolhas[i]).toHtmlEscaped());
 		}
 	}
-	QString maisQualidade = n > 1 ? t("Para mais qualidade, desmarque alguma plataforma e clique em <b>Testar novamente</b>.")
-				      : t("Para mais qualidade, só com mais upload (internet por cabo costuma ajudar).");
+	QString maisQualidade = n > 1 ? t("Para melhorar, desmarque uma plataforma e clique em <b>Testar novamente</b>.")
+				      : t("Para melhorar, só com mais upload (internet por cabo ajuda).");
 	if (plano.estado == 2) {
 		idAviso = "aAvisoVermelho";
-		QString cabe = plano.cabemMinimo >= 1 ? t("Com essa internet, cabem até <b>%1</b> com a taxa mínima.")
+		QString cabe = plano.cabemMinimo >= 1 ? t("Cabem até <b>%1</b>.")
 								 .arg(plano.cabemMinimo == 1 ? t("1 plataforma") : t("%1 plataformas").arg(plano.cabemMinimo))
-						      : t("Para uma live sem travar, o upload precisa ser de pelo menos 6 Mbps.");
-		aviso = t("<b>⛔ Upload muito baixo para %1.</b> Com %2 Mbps de envio não cabe nem a taxa mínima de 4.000 kbps em cada "
-			  "uma: a live vai enfrentar problemas de qualidade (imagem ruim, travando ou caindo). Verifique o upload da sua "
-			  "internet (de preferência cabo em vez de Wi-Fi, e nada baixando ou enviando no PC) ou desmarque plataformas abaixo "
-			  "e clique em <b>Testar novamente</b>. %3")
-				.arg(plats)
+						      : t("Para a live não travar, o upload precisa de pelo menos 6 Mbps.");
+		aviso = t("<b>⛔ Upload muito baixo.</b> Com %1 Mbps, não cabe a taxa mínima em %2: a live vai travar ou perder "
+			  "qualidade. Use internet por cabo ou desmarque plataformas e clique em <b>Testar novamente</b>. %3")
 				.arg(mbps(uploadMbps))
+				.arg(plats)
 				.arg(cabe);
 	} else if (!medido) {
 		idAviso = "aAvisoAmarelo";
-		aviso = t("<b>⚠ Internet não medida.</b> Usamos a taxa da tabela (%1 kbps). Se a sua internet for fraca, a live pode travar: "
-			  "clique em <b>Testar novamente</b> para medir.")
-				.arg(QLocale(QLocale::Portuguese, QLocale::Brazil).toString(QUALIDADES[plano.qualidade].kbps));
+		aviso = t("<b>⚠ Internet não medida.</b> Clique em <b>Testar novamente</b> para medir.");
 	} else if (plano.minimo) {
 		idAviso = "aAvisoAmarelo";
-		aviso = t("<b>⚠ Taxa mínima aplicada por causa da internet.</b> Com o upload de %1 Mbps para %2, %3 %4 com a taxa mínima "
-			  "de 4.000 kbps. A live funciona, mas com menos nitidez nas cenas com muito movimento. %5")
-				.arg(mbps(uploadMbps))
-				.arg(plats)
+		aviso = t("<b>⚠ Taxa mínima aplicada</b> em %1, por causa da internet. Funciona, com menos nitidez. %2")
 				.arg(listaNomes(noMinimo))
-				.arg(noMinimo.size() == 1 ? t("ficou") : t("ficaram"))
 				.arg(maisQualidade);
 	} else if (plano.netLimitou) {
 		idAviso = "aAvisoAmarelo";
-		aviso = t("<b>⚠ A internet limitou a qualidade.</b> Para transmitir em %1 com o upload de %2 Mbps, a live ficou em "
-			  "<b>%3</b>. %4")
-				.arg(plats)
-				.arg(mbps(uploadMbps))
-				.arg(t(q.nome))
-				.arg(maisQualidade);
+		aviso = t("<b>⚠ A internet limitou a qualidade.</b> %1").arg(maisQualidade);
 	} else {
-		aviso = t("<b>✓ Tudo certo.</b> Sua internet comporta %1 com folga (a live usa até 70% do upload).").arg(plats);
+		aviso = t("<b>✓ Tudo certo.</b> A sua internet dá conta com folga.");
 	}
 	resumoAviso->setObjectName(idAviso);
 	resumoAviso->style()->unpolish(resumoAviso);
@@ -2524,8 +2548,8 @@ void NaveAssistente::decidir()
 	if (info.processador.empty() || !lerHardware) {
 		resumoPesados->setVisible(false);
 	} else if (!nomes.isEmpty()) {
-		resumoPesados->setText(t("⚠ %1 Antes da live, feche o que não for usar: %2.")
-					       .arg(ocupado ? t("O PC está bem ocupado agora.") : t("Programas pesando agora:"))
+		resumoPesados->setText(t("⚠ %1 feche antes da live: %2.")
+					       .arg(ocupado ? t("PC ocupado:") : t("Pesando no PC,"))
 					       .arg(nomes.join(", ")));
 		resumoPesados->setStyleSheet("");
 		resumoPesados->setVisible(true);
@@ -2562,8 +2586,7 @@ QWidget *NaveAssistente::paginaResultado()
 	l->setContentsMargins(0, 0, 8, 0);
 	l->setSpacing(12);
 	rolagem->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-	l->addWidget(rotulo(t("Etapa 4 · Resultado"), "aSelo", false), 0, Qt::AlignLeft);
-	l->addWidget(rotulo(t("A configuração ideal para você"), "aTitulo"));
+	l->addWidget(rotulo(t("A melhor configuração para você"), "aTitulo"));
 	auto destaque = new QFrame;
 	destaque->setObjectName("aCartaoDestaque");
 	auto dl = new QVBoxLayout(destaque);
@@ -2680,7 +2703,7 @@ void NaveAssistente::montarAtivas()
 						 t("<b>Transmissão do OBS</b>"), t("a live principal, na plataforma que estiver nas configurações"),
 						 kbpsTxt(plano.kbpsOutras), plano.estado == 2 ? VERMELHO : VERDE));
 	} else {
-		resumoPlataformas->setText(t("<b>Taxa de bits de cada plataforma</b> · clique para tirar uma da live e testar de novo:"));
+		resumoPlataformas->setText(t("<b>Taxa de cada plataforma</b> · clique para tirar uma:"));
 		botaoTestarDeNovo->setVisible(true);
 	}
 	for (size_t i = 0; i < escolhas.size(); i++) {
@@ -2693,16 +2716,15 @@ void NaveAssistente::montarAtivas()
 		if (!e.ativa) {
 			nota = t("fora desta live");
 		} else if (plano.estado == 2) {
-			nota = t("abaixo da mínima de 4.000 kbps: a live vai sofrer");
+			nota = t("abaixo da mínima: a live vai sofrer");
 			cor = VERMELHO;
 		} else if (naMinima(plano, e, i)) {
-			nota = ideal > MINIMO_KBPS ? t("mínima aplicada por causa da internet (ideal: %1)").arg(kbpsTxt(ideal))
-						   : t("mínima aplicada: a internet baixou a qualidade");
+			nota = t("mínima, por causa da internet");
 			cor = AMARELO;
 		} else if (k < ideal && plano.compartilhado) {
-			nota = t("mesma taxa das outras (um codificador para todas)");
+			nota = t("mesma taxa das outras");
 		} else if (k < ideal) {
-			nota = t("o máximo que cabe na sua internet (ideal: %1)").arg(kbpsTxt(ideal));
+			nota = t("o máximo que cabe (ideal: %1)").arg(kbpsTxt(ideal));
 		} else {
 			nota = t(d.nota);
 		}
@@ -2727,7 +2749,7 @@ void NaveAssistente::montarAtivas()
 		connect(b, &QPushButton::clicked, this, [this, i, lg, nt, kb](bool marcado) {
 			escolhas[i].ativa = marcado;
 			lg->setPixmap(logoPlataforma(PLATAFORMAS[escolhas[i].def], 32, !marcado));
-			nt->setText(marcado ? t("de volta na live: clique em Testar novamente") : t("fora desta live: clique em Testar novamente"));
+			nt->setText(marcado ? t("de volta: clique em Testar novamente") : t("fora: clique em Testar novamente"));
 			kb->setText(t("—"));
 			botaoTestarDeNovo->setEnabled(true);
 		});
@@ -2758,7 +2780,7 @@ void NaveAssistente::montarAtivas()
 		p.drawEllipse(QPointF(32, 32), 14, 14);
 	}
 	listaAtivas->addWidget(linhaTaxa(this, rec.scaled(28, 28, Qt::KeepAspectRatio, Qt::SmoothTransformation), t("<b>Gravação</b>"),
-					 t("só quando você grava · MP4 em alta qualidade · não usa a internet"),
+					 t("só quando você grava · não usa a internet"),
 					 kbpsTxt(GRAVACAO_KBPS), t(VERDE)));
 }
 
@@ -2904,9 +2926,7 @@ QWidget *NaveAssistente::paginaGravacao()
 	l->setSpacing(12);
 	l->addWidget(rotulo(t("Configurações aplicadas ✓"), "aSelo", false), 0, Qt::AlignLeft);
 	l->addWidget(rotulo(t("Onde salvar as gravações?"), "aTitulo"));
-	l->addWidget(rotulo(t("Escolha a pasta onde o OBS vai guardar os vídeos quando você clicar em <b>Iniciar gravação</b>. "
-			       "É <b>opcional</b>: gravar não é obrigatório, e dá para mudar depois em Configurações &gt; Saída."),
-			     "aSub"));
+	l->addWidget(rotulo(t("Opcional: só se você quiser gravar o episódio."), "aSub"));
 	auto cartao = new QFrame;
 	cartao->setObjectName("aCartao");
 	auto cl = new QHBoxLayout(cartao);
@@ -2916,9 +2936,7 @@ QWidget *NaveAssistente::paginaGravacao()
 	auto trocar = botao(t("Escolher pasta…"), "aSecundario");
 	cl->addWidget(trocar);
 	l->addWidget(cartao);
-	l->addWidget(rotulo(t("As gravações saem a 12.000 kbps, na resolução da live, em MP4 (protegido contra queda de energia): "
-			       "qualidade alta para editar depois. A gravação não usa a internet."),
-			     "aDica"));
+	l->addWidget(rotulo(t("Alta qualidade (12.000 kbps, MP4). Não usa a internet."), "aDica"));
 	l->addStretch(1);
 	auto linha = new QHBoxLayout;
 	auto pular = botao(t("Pular"), "aSecundario");
@@ -2955,7 +2973,7 @@ QWidget *NaveAssistente::paginaGravacao()
 	return w;
 }
 
-// ---------------- 7. orientações de cada plataforma ----------------
+// ---------------- 7. orientações: uma tela por plataforma ----------------
 
 QWidget *NaveAssistente::paginaOrientacoes()
 {
@@ -2963,23 +2981,31 @@ QWidget *NaveAssistente::paginaOrientacoes()
 	auto fora = new QVBoxLayout(w);
 	fora->setContentsMargins(0, 0, 0, 0);
 	fora->setSpacing(10);
-	fora->addWidget(rotulo(t("Tudo pronto"), "aSelo", false), 0, Qt::AlignLeft);
-	fora->addWidget(rotulo(t("Como mudar o título e acompanhar cada live"), "aTitulo"));
-	auto rolagem = new QScrollArea;
-	rolagem->setWidgetResizable(true);
-	rolagem->setFrameShape(QFrame::NoFrame);
+	orientContador = rotulo("", "aSelo", false);
+	fora->addWidget(orientContador, 0, Qt::AlignLeft);
 	auto dentro = new QWidget;
 	listaOrientacoes = new QVBoxLayout(dentro);
-	listaOrientacoes->setContentsMargins(0, 0, 8, 0);
-	listaOrientacoes->setSpacing(10);
-	rolagem->setWidget(dentro);
-	fora->addWidget(rolagem, 1);
+	listaOrientacoes->setContentsMargins(0, 0, 0, 0);
+	listaOrientacoes->setSpacing(14);
+	fora->addWidget(dentro, 1);
 	auto linha = new QHBoxLayout;
+	orientVoltar = botao(t("Voltar"), "aSecundario");
+	orientProximo = botao(t("Próximo"), "aPrincipal");
+	linha->addWidget(orientVoltar);
 	linha->addStretch(1);
-	auto fim = botao(t("Concluir"), "aPrincipal");
-	linha->addWidget(fim);
+	linha->addWidget(orientProximo);
 	fora->addLayout(linha);
-	connect(fim, &QPushButton::clicked, this, [this] { close(); });
+	connect(orientVoltar, &QPushButton::clicked, this, [this] { mostrarOrientacao(orientIdx - 1); });
+	connect(orientProximo, &QPushButton::clicked, this, [this] {
+		if (orientIdx + 1 < orientTotal) {
+			mostrarOrientacao(orientIdx + 1);
+		} else {
+			if (modo != Reanalisar) {
+				visual::aplicarSimples();
+			}
+			close();
+		}
+	});
 	return w;
 }
 
@@ -2997,77 +3023,127 @@ static bool abrirGerenciarTransmissao()
 
 void NaveAssistente::montarOrientacoes()
 {
-	limpar(listaOrientacoes);
+	orientIdx = 0;
+	orientTotal = 1;
 	for (auto &e : escolhas) {
-		if (!e.ativa) {
-			continue;
-		}
-		const PlataformaDef &d = PLATAFORMAS[e.def];
+		orientTotal += e.ativa ? 1 : 0;
+	}
+	mostrarOrientacao(0);
+}
+
+void NaveAssistente::mostrarOrientacao(int i)
+{
+	orientIdx = std::max(0, std::min(orientTotal - 1, i));
+	limpar(listaOrientacoes);
+	orientVoltar->setVisible(orientIdx > 0);
+	bool ultima = orientIdx == orientTotal - 1;
+	orientProximo->setText(ultima ? t("Concluir ✓") : t("Próximo"));
+	orientContador->setText(ultima ? t("Tudo pronto") : t("Plataforma %1 de %2").arg(orientIdx + 1).arg(orientTotal - 1));
+	listaOrientacoes->addStretch(1);
+	if (ultima) {
+		auto anim = new CarregadorNave;
+		anim->setPronto(true);
+		listaOrientacoes->addWidget(anim, 0, Qt::AlignHCenter);
+		auto tit = rotulo(t("Tudo pronto!"), "aTitulo");
+		tit->setAlignment(Qt::AlignCenter);
+		listaOrientacoes->addWidget(tit);
+		auto txt = rotulo(t("Para começar, clique em <b>Iniciar live</b> no estúdio (ou em <b>Iniciar transmissão</b> no OBS)."), "aSub");
+		txt->setAlignment(Qt::AlignCenter);
+		listaOrientacoes->addWidget(txt);
 		auto cartao = new QFrame;
 		cartao->setObjectName("aCartao");
 		auto cl = new QVBoxLayout(cartao);
-		cl->setContentsMargins(18, 14, 18, 14);
-		cl->setSpacing(8);
-		QString nome = strcmp(d.id, "rtmp") == 0 && !e.nome.empty() ? QString::fromStdString(e.nome) : t(d.nome);
-		auto cab = new QHBoxLayout;
-		cab->setSpacing(10);
-		auto lg = new QLabel;
-		lg->setPixmap(logoPlataforma(d, 28));
-		cab->addWidget(lg);
-		cab->addWidget(rotulo(t("<b>%1</b>%2").arg(nome.toHtmlEscaped()).arg(e.principal ? t(" · principal") : QString()), "aTexto"), 1);
-		cl->addLayout(cab);
-		QString como;
-		QPushButton *acao = nullptr;
-		if (strcmp(d.id, "youtube") == 0 && e.principal && e.login) {
-			como = t("Antes de iniciar a live, clique em <b>Gerenciar transmissão</b> (no painel <b>Controles</b> do OBS) para mudar "
-				 "título, descrição, miniatura e quem pode assistir. O chat aparece no OBS e no YouTube Studio.");
-			acao = botao(t("Abrir Gerenciar transmissão"), "aSecundario");
-			connect(acao, &QPushButton::clicked, this, [url = d.paginaLive] {
-				if (!abrirGerenciarTransmissao()) {
-					abrirUrl(url);
-				}
-			});
-		} else if (strcmp(d.id, "youtube") == 0) {
-			como = t("Mude título, descrição e miniatura no <b>YouTube Studio &gt; Transmitir ao vivo</b>, antes de iniciar. "
-				 "O chat fica na mesma página.");
-		} else if (strcmp(d.id, "twitch") == 0) {
-			como = t("Mude o título, a categoria e as tags no <b>Gerenciador de transmissão</b> da Twitch. O chat também fica lá.");
-			acao = botao(t("Abrir o Gerenciador de transmissão da Twitch ↗"), "aSecundario");
-		} else if (strcmp(d.id, "kick") == 0) {
-			como = t("Título, categoria e outras informações ficam no <b>painel da Kick &gt; Stream</b>. O chat também.");
-		} else if (strcmp(d.id, "facebook") == 0) {
-			como = t("No <b>Live Producer</b> do Facebook, escreva o título e a descrição e escolha onde publicar (perfil, página "
-				 "ou grupo). Os comentários aparecem lá.");
-		} else {
-			como = t("Título, descrição e chat ficam na própria plataforma.");
+		cl->setContentsMargins(18, 12, 18, 12);
+		cl->setSpacing(6);
+		if (modo != Reanalisar) {
+			cl->addWidget(rotulo(t("✨ O OBS fica no <b>visual simples</b>: só o que a live usa."), "aTexto"));
 		}
-		cl->addWidget(rotulo(como, "aSub"));
-		if (!acao && d.paginaLive && *d.paginaLive) {
-			acao = botao(t("Abrir o painel da live ↗"), "aSecundario");
-		}
-		if (acao) {
-			if (!(strcmp(d.id, "youtube") == 0 && e.principal && e.login)) {
-				const char *url = d.paginaLive;
-				connect(acao, &QPushButton::clicked, this, [url] { abrirUrl(url); });
-			}
-			cl->addWidget(acao, 0, Qt::AlignLeft);
-		}
+		cl->addWidget(rotulo(t("🔄 Precisa refazer? No painel <b>NaveCast Studio</b>: <b>Reanalisar</b> ou <b>Plataformas</b>."), "aTexto"));
 		listaOrientacoes->addWidget(cartao);
+		listaOrientacoes->addStretch(2);
+		return;
 	}
-	auto chat = new QFrame;
-	chat->setObjectName("aCartaoDestaque");
-	auto chl = new QVBoxLayout(chat);
-	chl->setContentsMargins(18, 14, 18, 14);
-	chl->addWidget(rotulo(t("💬 <b>Deixe o chat de cada plataforma aberto durante a live</b> para responder o público em todas."), "aTexto"));
-	chl->addWidget(rotulo(t("Até sair o chat simultâneo no painel do Podcast Virtual."), "aDica"));
-	listaOrientacoes->addWidget(chat);
-	auto refazer = new QFrame;
-	refazer->setObjectName("aCartao");
-	auto rl = new QVBoxLayout(refazer);
-	rl->setContentsMargins(18, 12, 18, 12);
-	rl->addWidget(rotulo(t("🔄 No painel <b>NaveCast Studio</b> (à direita no OBS): <b>Reanalisar</b> testa a internet e o PC de novo "
-			       "(trocou de PC, de internet ou a live travou?) e <b>Plataformas</b> refaz este passo a passo das plataformas."),
-			     "aTexto"));
-	listaOrientacoes->addWidget(refazer);
-	listaOrientacoes->addStretch(1);
+	// a plataforma desta tela
+	const Escolha *esc = nullptr;
+	int n = 0;
+	for (auto &e : escolhas) {
+		if (e.ativa && n++ == orientIdx) {
+			esc = &e;
+			break;
+		}
+	}
+	if (!esc) {
+		return;
+	}
+	const Escolha &e = *esc;
+	const PlataformaDef &d = PLATAFORMAS[e.def];
+	auto lg = new QLabel;
+	lg->setPixmap(logoPlataforma(d, 72));
+	lg->setAlignment(Qt::AlignCenter);
+	listaOrientacoes->addWidget(lg, 0, Qt::AlignHCenter);
+	auto tit = rotulo(t("%1%2").arg(nomeDe(e).toHtmlEscaped()).arg(e.principal ? t(" <span style='color:#1fffa9'>· principal</span>") : QString()),
+			  "aTitulo");
+	tit->setAlignment(Qt::AlignCenter);
+	listaOrientacoes->addWidget(tit);
+	bool contaNoObs = e.principal && e.login && (strcmp(d.id, "youtube") == 0 || strcmp(d.id, "twitch") == 0);
+	QString como;
+	QString chat;
+	QPushButton *acao = nullptr;
+	if (strcmp(d.id, "youtube") == 0 && contaNoObs) {
+		como = t("Título e miniatura: clique em <b>Gerenciar transmissão</b>, no OBS.");
+		chat = t("💬 O chat já fica no OBS, à esquerda.");
+		acao = botao(t("Abrir Gerenciar transmissão"), "aSecundario");
+		connect(acao, &QPushButton::clicked, this, [url = d.paginaLive] {
+			if (!abrirGerenciarTransmissao()) {
+				abrirUrl(url);
+			}
+		});
+	} else if (strcmp(d.id, "twitch") == 0 && contaNoObs) {
+		como = t("Título e categoria: no <b>Gerenciador de transmissão</b> da Twitch.");
+		chat = t("💬 O chat já fica no OBS, à esquerda.");
+		acao = botao(t("Abrir o Gerenciador ↗"), "aSecundario");
+	} else if (strcmp(d.id, "youtube") == 0) {
+		como = t("Título e miniatura: no <b>YouTube Studio</b>, antes de começar.");
+		chat = t("💬 Deixe o YouTube Studio aberto para ver o chat.");
+		acao = botao(t("Abrir o YouTube Studio ↗"), "aSecundario");
+	} else if (strcmp(d.id, "twitch") == 0) {
+		como = t("Título e categoria: no <b>Gerenciador de transmissão</b>.");
+		chat = t("💬 Deixe o Gerenciador aberto para ver o chat.");
+		acao = botao(t("Abrir o Gerenciador ↗"), "aSecundario");
+	} else if (strcmp(d.id, "kick") == 0) {
+		como = t("Título e categoria: no painel da Kick, em <b>Stream</b>.");
+		chat = t("💬 Deixe o painel da Kick aberto para ver o chat.");
+		acao = botao(t("Abrir o painel da Kick ↗"), "aSecundario");
+	} else if (strcmp(d.id, "facebook") == 0) {
+		como = t("Título e onde publicar: no <b>Live Producer</b>.");
+		chat = t("💬 Deixe o Live Producer aberto para ver os comentários.");
+		acao = botao(t("Abrir o Live Producer ↗"), "aSecundario");
+	} else {
+		como = t("Título e chat ficam na própria plataforma.");
+		chat = t("💬 Deixe a página da live aberta para ver o chat.");
+	}
+	auto c = rotulo(como, "aSub");
+	c->setAlignment(Qt::AlignCenter);
+	listaOrientacoes->addWidget(c);
+	if (acao) {
+		if (!(strcmp(d.id, "youtube") == 0 && contaNoObs)) {
+			const char *url = d.paginaLive;
+			connect(acao, &QPushButton::clicked, this, [url] { abrirUrl(url); });
+		}
+		listaOrientacoes->addWidget(acao, 0, Qt::AlignHCenter);
+	}
+	auto cartao = new QFrame;
+	cartao->setObjectName("aCartaoDestaque");
+	auto cl = new QVBoxLayout(cartao);
+	cl->setContentsMargins(18, 12, 18, 12);
+	auto ct = rotulo(chat, "aTexto");
+	ct->setAlignment(Qt::AlignCenter);
+	cl->addWidget(ct);
+	if (!contaNoObs) {
+		auto dica = rotulo(t("Até sair o chat simultâneo no painel do Podcast Virtual."), "aDica");
+		dica->setAlignment(Qt::AlignCenter);
+		cl->addWidget(dica);
+	}
+	listaOrientacoes->addWidget(cartao);
+	listaOrientacoes->addStretch(2);
 }

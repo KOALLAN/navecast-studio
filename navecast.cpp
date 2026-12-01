@@ -7,6 +7,7 @@
 
 #include "navecast.hpp"
 #include "assistente.hpp"
+#include "visual.hpp"
 #include "version.h"
 
 #include <obs-module.h>
@@ -233,7 +234,9 @@ NaveCastPainel::NaveCastPainel(QWidget *parent) : QFrame(parent)
 		"#ncPrincipal { background: #1fffa9; color: #04140d; font-weight: bold; border: 0; border-radius: 8px; padding: 6px 12px; }"
 		"#ncPrincipal:hover { background: #5bffc2; }"
 		"#ncSecundario { background: #17211d; color: #e9eeec; border: 1px solid #2c3a34; border-radius: 8px; padding: 5px 10px; }"
-		"#ncSecundario:hover { border-color: #1fffa9; }"));
+		"#ncSecundario:hover { border-color: #1fffa9; }"
+		"#ncLink { background: transparent; color: #8fa39a; border: 0; text-decoration: underline; padding: 2px; }"
+		"#ncLink:hover { color: #e9eeec; }"));
 	auto layout = new QVBoxLayout;
 	layout->setContentsMargins(10, 8, 10, 10);
 	layout->setSpacing(6);
@@ -286,6 +289,24 @@ NaveCastPainel::NaveCastPainel(QWidget *parent) : QFrame(parent)
 	linhaAssistente->addWidget(botaoReanalisar, 1);
 	linhaAssistente->addWidget(botaoPlataformas, 1);
 	layout->addLayout(linhaAssistente);
+	// visual simples (só o que a live do podcast usa) ou completo (Cenas, Fontes, Mixer, Transições)
+	botaoVisual = new QPushButton;
+	botaoVisual->setObjectName("ncLink");
+	botaoVisual->setCursor(Qt::PointingHandCursor);
+	auto textoVisual = [this] {
+		botaoVisual->setText(visual::simplesAtivo() ? QString::fromUtf8("Mostrar cenas, fontes e mixer do OBS")
+							    : QString::fromUtf8("Deixar o OBS no visual simples"));
+	};
+	textoVisual();
+	visual::aoMudar(textoVisual);
+	layout->addWidget(botaoVisual, 0, Qt::AlignHCenter);
+	connect(botaoVisual, &QPushButton::clicked, [] {
+		if (visual::simplesAtivo()) {
+			visual::mostrarCompleto();
+		} else {
+			visual::aplicarSimples();
+		}
+	});
 
 	// versão nova do NaveCast Studio
 	avisoVersao = new QLabel;
@@ -660,6 +681,7 @@ void NaveCastPainel::eventoFrontend(enum obs_frontend_event event, void *dados)
 		// o assistente de configuração abre sozinho na primeira vez (no lugar do assistente do OBS)
 		QTimer::singleShot(1600, eu, [] { NaveAssistente::talvezPrimeiraVez(); });
 		QTimer::singleShot(4000, eu, [eu] { eu->conferirVersao(); });
+		QTimer::singleShot(2000, eu, [] { visual::aoAbrirObs(); });
 	}
 	if (event == OBS_FRONTEND_EVENT_FINISHED_LOADING || event == OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGED) {
 		// OBS abriu ou trocou de coleção de cenas: confere se a fonte da sala está lá e com o link certo
