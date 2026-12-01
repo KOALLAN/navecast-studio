@@ -1350,13 +1350,13 @@ void Velocimetro::paintEvent(QPaintEvent *)
 	double pos = posicaoNaEscala(mostrado);
 	if (fase == Ping) {
 		QColor c2 = cor;
-		c2.setAlphaF(0.85);
+		c2.setAlphaF(0.85f);
 		p.setPen(QPen(c2, 15, Qt::SolidLine, Qt::RoundCap));
 		int ini = (int)((INICIO - std::fmod(giro * 260, VARREDURA - 30)) * 16);
 		p.drawArc(arco, ini, -30 * 16);
 	} else if (pos > 0.002) {
 		QColor brilho = cor;
-		brilho.setAlphaF(0.16);
+		brilho.setAlphaF(0.16f);
 		p.setPen(QPen(brilho, 27, Qt::SolidLine, Qt::RoundCap));
 		p.drawArc(arco, (int)(INICIO * 16), (int)(-VARREDURA * pos * 16));
 		p.setPen(QPen(cor, 15, Qt::SolidLine, Qt::RoundCap));
