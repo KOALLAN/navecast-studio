@@ -7,7 +7,7 @@
 ; Compilar: instalador\preparar.ps1 (baixa o OBS oficial conferindo o SHA-256, o portátil e o plugin, e compila)
 ; GPL-2.0 — código-fonte: https://github.com/KOALLAN/navecast-studio
 
-#define Versao "1.1.0"
+#define Versao "1.2.0"
 #define ObsVersao "33.0.3"
 #define ObsInstalador "OBS-Studio-" + ObsVersao + "-Windows-x64-Installer.exe"
 
@@ -58,7 +58,7 @@ Name: "pt"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
 
 [Messages]
 pt.WelcomeLabel1=Bem-vindo ao NaveCast Studio
-pt.WelcomeLabel2=Este instalador prepara o seu computador para o estúdio virtual de podcast da Estúdios Nave: o OBS Studio {#ObsVersao} com o plugin NaveCast Studio, que vincula o OBS ao seu estúdio, cria a fonte "Sala do podcast", transmite para várias plataformas e traz um assistente que configura a live e a gravação de acordo com o seu PC e a sua internet.%n%nNa próxima tela, mostramos o que vamos instalar no seu computador e por quê.
+pt.WelcomeLabel2=Este instalador prepara o seu computador para o estúdio virtual de podcast da Estúdios Nave: o OBS Studio {#ObsVersao} com o plugin NaveCast Studio, que vincula o OBS ao seu estúdio, cria a fonte "Sala do podcast", transmite para várias plataformas e traz um assistente que testa a sua internet e o seu PC e configura a live (com a taxa ideal de cada plataforma) e a gravação.%n%nNa próxima tela, mostramos o que vamos instalar no seu computador e por quê.
 pt.FinishedHeadingLabel=Tudo pronto!
 pt.ReadyLabel2a=Clique em Instalar para continuar.
 
