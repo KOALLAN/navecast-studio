@@ -51,7 +51,7 @@ if(OS_WINDOWS)
   target_link_libraries(${PROJECT_NAME} PRIVATE crypt32)
   # assistente de configuração: placas de vídeo (DXGI), uso da placa por programa (PDH), nome dos programas
   # (version) e memória por programa (psapi)
-  target_link_libraries(${PROJECT_NAME} PRIVATE dxgi pdh version psapi)
+  target_link_libraries(${PROJECT_NAME} PRIVATE dxgi pdh version psapi ws2_32)
 endif()
 
 configure_file(${CMAKE_CURRENT_SOURCE_DIR}/version.h.in ${CMAKE_CURRENT_SOURCE_DIR}/version.h)
