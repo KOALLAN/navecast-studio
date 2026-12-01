@@ -238,6 +238,41 @@ static int defPorId(const char *id)
 	return -1;
 }
 
+// Uma plataforma já configurada antes: a chave e o servidor vêm de onde estão guardados (a principal no
+// próprio OBS, as outras nas saídas do NaveCast Studio). O assistente.json não guarda chaves.
+static void completarChave(Escolha &e)
+{
+	const PlataformaDef &d = PLATAFORMAS[e.def];
+	if (!e.chave.empty() || e.login) {
+		return;
+	}
+	if (e.principal) {
+		obs_service_t *svc = obs_frontend_get_streaming_service();
+		obs_data_t *st = svc ? obs_service_get_settings(svc) : nullptr;
+		if (st) {
+			const char *servico = obs_data_get_string(st, "service");
+			const char *serv = obs_data_get_string(st, "server");
+			bool mesma = (d.servicoObs && strcmp(servico, d.servicoObs) == 0) ||
+				     (!d.servicoObs && strcmp(obs_service_get_type(svc), "rtmp_custom") == 0 &&
+				      (strcmp(d.id, "rtmp") == 0 || strstr(serv, "live-video.net")));
+			if (mesma) {
+				e.chave = obs_data_get_string(st, "key");
+				if (d.pedeServidor) {
+					e.servidor = serv;
+				}
+			}
+			obs_data_release(st);
+		}
+	} else {
+		std::string nome = strcmp(d.id, "rtmp") == 0 && !e.nome.empty() ? e.nome : d.nome;
+		std::string serv, chave;
+		if (navecast_ler_saida_assistente(nome.c_str(), serv, chave)) {
+			e.chave = chave;
+			e.servidor = serv;
+		}
+	}
+}
+
 void NaveAssistente::carregarSalvo()
 {
 	obs_data_t *d = obs_data_create_from_json_file_safe(caminhoConfig("assistente.json").c_str(), "bak");
@@ -259,6 +294,7 @@ void NaveAssistente::carregarSalvo()
 			e.principal = obs_data_get_bool(p, "principal");
 			e.login = obs_data_get_bool(p, "login");
 			e.ativa = !obs_data_has_user_value(p, "ativa") || obs_data_get_bool(p, "ativa");
+			completarChave(e);
 			escolhas.push_back(e);
 		}
 		obs_data_release(p);
@@ -782,34 +818,7 @@ void NaveAssistente::mostrarPlataforma(int i)
 	campoNome = campoServidor = campoChave = nullptr;
 	platEstado = nullptr;
 	platLoginEscolhido = e.login;
-	// já configurada antes (botão Plataformas): a chave e o servidor vêm de onde estão guardados
-	if (e.chave.empty() && !e.login) {
-		if (e.principal) {
-			obs_service_t *svc = obs_frontend_get_streaming_service();
-			obs_data_t *st = svc ? obs_service_get_settings(svc) : nullptr;
-			if (st) {
-				const char *servico = obs_data_get_string(st, "service");
-				const char *serv = obs_data_get_string(st, "server");
-				bool mesma = (d.servicoObs && strcmp(servico, d.servicoObs) == 0) ||
-					     (!d.servicoObs && strcmp(obs_service_get_type(svc), "rtmp_custom") == 0 &&
-					      (strcmp(d.id, "rtmp") == 0 || strstr(serv, "live-video.net")));
-				if (mesma) {
-					e.chave = obs_data_get_string(st, "key");
-					if (d.pedeServidor) {
-						e.servidor = serv;
-					}
-				}
-				obs_data_release(st);
-			}
-		} else {
-			std::string nome = strcmp(d.id, "rtmp") == 0 && !e.nome.empty() ? e.nome : d.nome;
-			std::string serv, chave;
-			if (navecast_ler_saida_assistente(nome.c_str(), serv, chave)) {
-				e.chave = chave;
-				e.servidor = serv;
-			}
-		}
-	}
+	completarChave(e);
 	platContador->setText(t("Etapa 1 · Plataforma %1 de %2").arg(i + 1).arg(escolhas.size()));
 	platTitulo->setText(e.principal ? t("%1 <span style='color:#1fffa9'>· principal</span>").arg(t(d.nome)) : t(d.nome));
 	if (e.principal) {
@@ -982,7 +991,18 @@ void NaveAssistente::gravarSaidasExtras()
 		obs_data_set_string(s, "name", nome.c_str());
 		std::string serv = !e.servidor.empty() ? e.servidor : d.servidor;
 		obs_data_set_string(s, "stream_server", serv.c_str());
-		obs_data_set_string(s, "stream_key", e.chave.c_str());
+		std::string chave = e.chave;
+		if (chave.empty()) {
+			std::string sv, ch;
+			if (navecast_ler_saida_assistente(nome.c_str(), sv, ch)) {
+				chave = ch;
+				if (e.servidor.empty()) {
+					serv = sv;
+					obs_data_set_string(s, "stream_server", serv.c_str());
+				}
+			}
+		}
+		obs_data_set_string(s, "stream_key", chave.c_str());
 		obs_data_set_bool(s, "nave_assistente", true);
 		obs_data_array_push_back(novas, s);
 		obs_data_release(s);
