@@ -46,6 +46,7 @@
 #include <cmath>
 #include <cstring>
 #include <random>
+#include <mutex>
 #include <thread>
 
 // ---------------- tabelas ----------------
@@ -157,6 +158,24 @@ static QPushButton *botao(const QString &texto, const char *id)
 	b->setObjectName(id);
 	b->setCursor(Qt::PointingHandCursor);
 	b->setAutoDefault(false);
+	return b;
+}
+
+// um cartão clicável com título e uma descrição (que quebra linha): as opções "conta" ou "chave"
+static QPushButton *opcao(const QString &titulo, const QString &descricao)
+{
+	auto b = botao("", "aOpcao");
+	b->setCheckable(true);
+	auto v = new QVBoxLayout(b);
+	v->setContentsMargins(16, 11, 16, 11);
+	v->setSpacing(3);
+	auto t1 = rotulo(titulo, "aTexto");
+	auto t2 = rotulo(descricao, "aDica");
+	t1->setAttribute(Qt::WA_TransparentForMouseEvents);
+	t2->setAttribute(Qt::WA_TransparentForMouseEvents);
+	v->addWidget(t1);
+	v->addWidget(t2);
+	b->setMinimumHeight(74);
 	return b;
 }
 
@@ -583,17 +602,17 @@ QWidget *NaveAssistente::paginaEscolha()
 		h->setContentsMargins(16, 0, 14, 0);
 		auto nome = rotulo(t("<b>%1</b>").arg(t(PLATAFORMAS[i].nome)), "aTexto", false);
 		nome->setAttribute(Qt::WA_TransparentForMouseEvents);
-		h->addWidget(nome);
+		h->addWidget(nome, 0, Qt::AlignVCenter);
 		if (i == 0) {
 			auto rec = rotulo(t("recomendado como principal"), "aRecomendado", false);
 			rec->setAttribute(Qt::WA_TransparentForMouseEvents);
-			h->addWidget(rec);
+			h->addWidget(rec, 0, Qt::AlignVCenter);
 		}
 		h->addStretch(1);
 		auto selo = rotulo("", "aOrdem", false);
 		selo->setAttribute(Qt::WA_TransparentForMouseEvents);
 		selo->setVisible(false);
-		h->addWidget(selo);
+		h->addWidget(selo, 0, Qt::AlignVCenter);
 		grade->addWidget(b);
 		botoesPlataforma.push_back(b);
 		selosOrdem.push_back(selo);
@@ -657,10 +676,18 @@ QWidget *NaveAssistente::paginaPlataforma()
 	l->addWidget(platContador, 0, Qt::AlignLeft);
 	platTitulo = rotulo("", "aTitulo");
 	l->addWidget(platTitulo);
+	auto rolagem = new QScrollArea;
+	rolagem->setWidgetResizable(true);
+	rolagem->setFrameShape(QFrame::NoFrame);
+	auto dentro = new QWidget;
+	auto dl = new QVBoxLayout(dentro);
+	dl->setContentsMargins(0, 0, 8, 0);
 	platCorpo = new QVBoxLayout;
 	platCorpo->setSpacing(10);
-	l->addLayout(platCorpo);
-	l->addStretch(1);
+	dl->addLayout(platCorpo);
+	dl->addStretch(1);
+	rolagem->setWidget(dentro);
+	l->addWidget(rolagem, 1);
 	auto linha = new QHBoxLayout;
 	auto voltar = botao(t("Voltar"), "aSecundario");
 	platAvancar = botao(t("Avançar"), "aPrincipal");
@@ -787,10 +814,12 @@ void NaveAssistente::mostrarPlataforma(int i)
 		fl->addWidget(campoNome);
 	}
 	if (d.pedeServidor) {
+		fl->addWidget(rotulo(strcmp(d.id, "kick") == 0 ? t("<b>URL do stream</b> (servidor)") : t("<b>Servidor</b>"), "aTexto"));
 		campoServidor = new QLineEdit(QString::fromStdString(e.servidor.empty() ? d.servidor : e.servidor));
 		campoServidor->setPlaceholderText(t("Servidor (rtmp://… ou rtmps://…)"));
 		fl->addWidget(campoServidor);
 	}
+	fl->addWidget(rotulo(strcmp(d.id, "kick") == 0 ? t("<b>Chave do stream</b>") : t("<b>Chave de transmissão</b>"), "aTexto"));
 	campoChave = new QLineEdit(QString::fromStdString(e.chave));
 	campoChave->setEchoMode(QLineEdit::Password);
 	campoChave->setPlaceholderText(t("Cole aqui a chave de transmissão"));
@@ -809,13 +838,10 @@ void NaveAssistente::mostrarPlataforma(int i)
 
 	if (e.principal && d.login) {
 		// YouTube ou Twitch como principal: conectar a conta (recomendado) ou colar a chave
-		auto opLogin = botao(t("🔑  Entrar com a conta do %1 (recomendado)\nO OBS abre Configurações > Transmissão: clique em "
-				       "\"Conectar conta\" e faça o login. Assim dá para mudar título e descrição de dentro do OBS.")
-					     .arg(t(d.nome)),
-				     "aOpcao");
-		auto opChave = botao(t("⌨  Colar a chave manualmente\nCopie a chave de transmissão no site e cole aqui embaixo."), "aOpcao");
-		opLogin->setCheckable(true);
-		opChave->setCheckable(true);
+		auto opLogin = opcao(t("🔑  <b>Entrar com a conta do %1</b> (recomendado)").arg(t(d.nome)),
+				     t("O OBS abre Configurações &gt; Transmissão: clique em <b>Conectar conta</b> e faça o login. Assim dá para mudar "
+				       "título e descrição de dentro do OBS."));
+		auto opChave = opcao(t("⌨  <b>Colar a chave manualmente</b>"), t("Copie a chave de transmissão no site e cole aqui embaixo."));
 		platCorpo->addWidget(opLogin);
 		platCorpo->addWidget(opChave);
 		platEstado = rotulo("", "aResultado");
@@ -1357,21 +1383,23 @@ void NaveAssistente::encerrarTeste(bool restaurarVideo)
 }
 
 // ---------------- internet (upload) ----------------
-// Três conexões ao mesmo tempo mandam dados aleatórios para o servidor da Nave (que só descarta) por
-// ~8 s; os 1,5 s iniciais ficam de fora (o começo de toda conexão é mais lento ou só enche o buffer).
+// Três conexões ao mesmo tempo mandam pacotes de dados aleatórios para o servidor da Nave (que só lê e
+// descarta), um atrás do outro, por ~8 s; os pacotes crescem (512 KB, 1 MB, 2 MB… até 8 MB; no máximo ~60 MB no total) para a
+// internet rápida não ficar esperando. Só conta o que o servidor CONFIRMOU ter recebido, e o primeiro
+// segundo fica de fora (o começo de toda conexão é mais lento).
 
-struct Subida {
-	std::chrono::steady_clock::time_point fim;
+struct Pacote {
 	const std::vector<char> *bloco = nullptr;
 	size_t pos = 0;
-	std::atomic<long long> enviado{0};
+	long long enviado = 0;
 	long long tamanho = 0;
+	std::chrono::steady_clock::time_point fim;
 };
 
 static size_t lerBloco(char *destino, size_t tam, size_t n, void *dados)
 {
-	auto s = static_cast<Subida *>(dados);
-	long long falta = s->tamanho - s->enviado.load();
+	auto s = static_cast<Pacote *>(dados);
+	long long falta = s->tamanho - s->enviado;
 	if (falta <= 0) {
 		return 0;
 	}
@@ -1389,7 +1417,7 @@ static size_t lerBloco(char *destino, size_t tam, size_t n, void *dados)
 
 static int progresso(void *dados, curl_off_t, curl_off_t, curl_off_t, curl_off_t)
 {
-	auto s = static_cast<Subida *>(dados);
+	auto s = static_cast<Pacote *>(dados);
 	return std::chrono::steady_clock::now() > s->fim ? 1 : 0; // passou do tempo: para
 }
 
@@ -1397,6 +1425,12 @@ static size_t descartar(char *, size_t s, size_t n, void *)
 {
 	return s * n;
 }
+
+struct Entrega {
+	double inicio; // segundos desde o começo do teste
+	double fim;
+	long long bytes;
+};
 
 static double medirUpload(const std::string &url)
 {
@@ -1406,76 +1440,99 @@ static double medirUpload(const std::string &url)
 	for (auto &c : bloco) {
 		c = (char)(rnd() & 0xFF);
 	}
-	auto fim = std::chrono::steady_clock::now() + std::chrono::milliseconds(8500);
-	std::vector<std::unique_ptr<Subida>> subidas;
+	auto t0 = std::chrono::steady_clock::now();
+	auto fim = t0 + std::chrono::milliseconds(8500);
+	std::mutex trava;
+	std::vector<Entrega> entregas;
+	// no máximo ~60 MB no teste todo (internet muito rápida termina antes dos 8 s: já basta para decidir)
+	std::atomic<long long> total{0};
+	const long long LIMITE_TOTAL = 60LL * 1024 * 1024;
 	std::vector<std::thread> fios;
-	std::atomic<int> terminadas{0};
 	for (int i = 0; i < CONEXOES; i++) {
-		auto s = std::make_unique<Subida>();
-		s->fim = fim;
-		s->bloco = &bloco;
-		s->pos = (size_t)i * 333333 % bloco.size();
-		s->tamanho = 38LL * 1024 * 1024;
-		Subida *sp = s.get();
-		subidas.push_back(std::move(s));
-		fios.emplace_back([sp, url, &terminadas] {
+		fios.emplace_back([&, i] {
 			CURL *c = curl_easy_init();
-			if (c) {
-				struct curl_slist *cab = nullptr;
-				cab = curl_slist_append(cab, "Content-Type: application/octet-stream");
-				cab = curl_slist_append(cab, "User-Agent: NaveCast-Studio/" PROJECT_VERSION);
-				cab = curl_slist_append(cab, "Expect:");
+			if (!c) {
+				return;
+			}
+			struct curl_slist *cab = nullptr;
+			cab = curl_slist_append(cab, "Content-Type: application/octet-stream");
+			cab = curl_slist_append(cab, "User-Agent: NaveCast-Studio/" PROJECT_VERSION);
+			cab = curl_slist_append(cab, "Expect:");
+			Pacote pac;
+			pac.bloco = &bloco;
+			pac.pos = (size_t)i * 333333 % bloco.size();
+			pac.fim = fim;
+			long long tamanho = 512 * 1024;
+			while (std::chrono::steady_clock::now() < fim && total.load() < LIMITE_TOTAL) {
+				total += tamanho;
+				pac.enviado = 0;
+				pac.tamanho = tamanho;
 				curl_easy_setopt(c, CURLOPT_URL, url.c_str());
 				curl_easy_setopt(c, CURLOPT_HTTPHEADER, cab);
 				curl_easy_setopt(c, CURLOPT_POST, 1L);
 				curl_easy_setopt(c, CURLOPT_READFUNCTION, lerBloco);
-				curl_easy_setopt(c, CURLOPT_READDATA, sp);
-				curl_easy_setopt(c, CURLOPT_POSTFIELDSIZE_LARGE, (curl_off_t)sp->tamanho);
+				curl_easy_setopt(c, CURLOPT_READDATA, &pac);
+				curl_easy_setopt(c, CURLOPT_POSTFIELDSIZE_LARGE, (curl_off_t)tamanho);
 				curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, descartar);
 				curl_easy_setopt(c, CURLOPT_NOPROGRESS, 0L);
 				curl_easy_setopt(c, CURLOPT_XFERINFOFUNCTION, progresso);
-				curl_easy_setopt(c, CURLOPT_XFERINFODATA, sp);
-				curl_easy_setopt(c, CURLOPT_TIMEOUT, 15L);
+				curl_easy_setopt(c, CURLOPT_XFERINFODATA, &pac);
+				curl_easy_setopt(c, CURLOPT_TIMEOUT, 12L);
 #if defined(_WIN32) && defined(CURLSSLOPT_REVOKE_BEST_EFFORT)
 				curl_easy_setopt(c, CURLOPT_SSL_OPTIONS, CURLSSLOPT_REVOKE_BEST_EFFORT);
 #elif defined(_WIN32)
 				curl_easy_setopt(c, CURLOPT_SSL_OPTIONS, CURLSSLOPT_NO_REVOKE);
 #endif
-				curl_easy_perform(c);
-				curl_slist_free_all(cab);
-				curl_easy_cleanup(c);
+				double ini = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+				CURLcode r = curl_easy_perform(c);
+				long status = 0;
+				curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &status);
+				double fimP = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+				if (r != CURLE_OK || status != 200) {
+					break; // tempo esgotado, servidor recusou (429) ou sem internet
+				}
+				{
+					std::lock_guard<std::mutex> g(trava);
+					entregas.push_back({ini, fimP, tamanho});
+				}
+				if (fimP - ini < 1.2 && tamanho < 8LL * 1024 * 1024) {
+					tamanho *= 2; // rápido: pacote maior
+				}
 			}
-			terminadas++;
+			curl_slist_free_all(cab);
+			curl_easy_cleanup(c);
 		});
-	}
-	auto somar = [&subidas] {
-		long long s = 0;
-		for (auto &x : subidas) {
-			s += x->enviado.load();
-		}
-		return s;
-	};
-	std::this_thread::sleep_for(std::chrono::milliseconds(1500));
-	long long b0 = somar();
-	auto t0 = std::chrono::steady_clock::now();
-	long long b1 = b0;
-	auto t1 = t0;
-	while (std::chrono::steady_clock::now() < fim && terminadas.load() < CONEXOES) {
-		std::this_thread::sleep_for(std::chrono::milliseconds(100));
-		long long agora = somar();
-		if (agora != b1) {
-			b1 = agora;
-			t1 = std::chrono::steady_clock::now();
-		}
 	}
 	for (auto &f : fios) {
 		f.join();
 	}
-	double segundos = std::chrono::duration<double>(t1 - t0).count();
-	if (segundos < 0.5) {
+	if (entregas.empty()) {
 		return 0;
 	}
-	return (double)(b1 - b0) * 8.0 / segundos / 1e6;
+	// a partir de 1 s (ou de tudo, se a internet é tão lenta que nada começou depois de 1 s)
+	double desde = 1.0;
+	long long bytes = 0;
+	double ultimo = 0;
+	for (auto &e : entregas) {
+		if (e.inicio >= desde) {
+			bytes += e.bytes;
+			ultimo = std::max(ultimo, e.fim);
+		}
+	}
+	if (!bytes || ultimo - desde < 0.3) {
+		desde = 0;
+		bytes = 0;
+		for (auto &e : entregas) {
+			bytes += e.bytes;
+			ultimo = std::max(ultimo, e.fim);
+		}
+	}
+	double segundos = ultimo - desde;
+	if (segundos <= 0.05) {
+		return 0;
+	}
+	blog(LOG_INFO, "[NaveCast Studio] assistente: internet: %lld bytes em %.2f s (%d pacotes)", bytes, segundos, (int)entregas.size());
+	return (double)bytes * 8.0 / segundos / 1e6;
 }
 
 void NaveAssistente::etapaInternet()
@@ -1540,6 +1597,11 @@ void NaveAssistente::decidir()
 	} else if (pcLimitou) {
 		texto = t("Sua internet aguentaria mais, mas o PC não tem potência para gravar acima de <b>%1</b> sem perder quadros.")
 				.arg(t(q.nome));
+	} else if (!medido) {
+		texto = t("Não deu para medir a sua internet agora, então configuramos <b>%1</b> por segurança (o seu PC aguenta %2). "
+			  "Clique em <b>Testar novamente</b> para medir de novo.")
+				.arg(t(q.nome))
+				.arg(t(QUALIDADES[maxPc].nome));
 	} else if (netLimitou) {
 		texto = t("Seu PC aguenta %1, mas a sua internet (upload de %2 Mbps) comporta com folga <b>%3</b> transmitindo para %4.")
 				.arg(t(QUALIDADES[maxPc].nome))
@@ -1561,7 +1623,7 @@ void NaveAssistente::decidir()
 				 .arg(plats)
 				 .arg(kbpsFinal)
 				 .arg(sugestao == 1 ? t("1 plataforma") : t("%1 plataformas").arg(sugestao));
-	} else if (escolhida > 0 && n > 1) {
+	} else if (escolhida > 0 && n > 1 && medido) {
 		texto += t("<br>Quer mais qualidade? Desmarque alguma plataforma abaixo e clique em <b>Testar novamente</b>.");
 	}
 	resumoQualidade->setText(t("%1 · %2 kbps").arg(t(q.nome)).arg(kbpsFinal));
@@ -1570,18 +1632,18 @@ void NaveAssistente::decidir()
 	QString placa = info.placas.empty() ? t("não encontrada") : QString::fromStdString(info.placas.front().nome).toHtmlEscaped();
 	if (!soInternet || !info.processador.empty()) {
 		resumoPc->setText(
-			t("<b>Processador:</b> %1<br><b>Memória:</b> %2<br><b>Placa de vídeo:</b> %3<br><b>Codificador:</b> %4 · CBR · áudio %5 kbps<br><b>Internet:</b> upload de %6 Mbps")
+			t("<b>Processador:</b> %1<br><b>Memória:</b> %2<br><b>Placa de vídeo:</b> %3<br><b>Codificador:</b> %4 · CBR · áudio %5 kbps<br><b>Internet:</b> %6")
 				.arg(QString::fromStdString(info.processador).toHtmlEscaped())
 				.arg(gb(info.memoriaTotalMB))
 				.arg(placa)
 				.arg(t(encoderNome.c_str()))
 				.arg(AUDIO_KBPS)
-				.arg(mbps(uploadMbps)));
+				.arg(uploadMbps > 0.05 ? t("upload de %1 Mbps").arg(mbps(uploadMbps)) : t("não medida")));
 	} else {
-		resumoPc->setText(t("<b>Codificador:</b> %1 · CBR · áudio %2 kbps<br><b>Internet:</b> upload de %3 Mbps")
+		resumoPc->setText(t("<b>Codificador:</b> %1 · CBR · áudio %2 kbps<br><b>Internet:</b> %3")
 					  .arg(t(encoderNome.c_str()))
 					  .arg(AUDIO_KBPS)
-					  .arg(mbps(uploadMbps)));
+					  .arg(uploadMbps > 0.05 ? t("upload de %1 Mbps").arg(mbps(uploadMbps)) : t("não medida")));
 	}
 	QStringList nomes;
 	for (auto &p : info.pesados) {
@@ -1711,6 +1773,7 @@ void NaveAssistente::montarAtivas()
 	}
 	resumoPlataformas->setText(t("<b>Plataformas desta live</b> (desmarque para tirar e melhorar a qualidade):"));
 	botaoTestarDeNovo->setVisible(true);
+	botaoTestarDeNovo->setEnabled(uploadMbps <= 0.05);
 	for (size_t i = 0; i < escolhas.size(); i++) {
 		Escolha &e = escolhas[i];
 		const PlataformaDef &d = PLATAFORMAS[e.def];
