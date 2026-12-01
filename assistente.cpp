@@ -1794,6 +1794,12 @@ void NaveAssistente::testeVelocidade()
 				uploadMbps = v->up.load();
 				downloadMbps = v->down.load();
 				pingMs = v->ping.load();
+				// só para testes: simula outra internet (ex.: NAVECAST_TESTE_UPLOAD=12)
+				QByteArray simula = qgetenv("NAVECAST_TESTE_UPLOAD");
+				if (!simula.isEmpty()) {
+					uploadMbps = simula.toDouble();
+					blog(LOG_INFO, "[NaveCast Studio] assistente: upload simulado para teste: %.1f Mbps", uploadMbps);
+				}
 				chipUp->setText(valorMbps(uploadMbps));
 				velocimetro->setFase(Velocimetro::Pronto);
 				velocimetro->setValor(uploadMbps);
