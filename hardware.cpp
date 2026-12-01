@@ -1,4 +1,7 @@
 // NaveCast Studio — leitura do computador (só leitura). Copyright (C) 2026 Estúdios Nave — GPL-2.0
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include "hardware.hpp"
 
 #include <algorithm>

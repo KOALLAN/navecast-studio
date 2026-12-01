@@ -5,6 +5,9 @@
 // GNU General Public License as published by the Free Software Foundation; either version 2 of the
 // License, or (at your option) any later version.
 
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include "assistente.hpp"
 #include "navecast.hpp"
 #include "version.h"
