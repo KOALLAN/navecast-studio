@@ -79,6 +79,10 @@ public:
 	~MultistreamDock();
 	void LoadVerticalOutputs(bool firstLoad = true);
 	void LoadWebsocket();
+	// assistente de configuração (assistente.cpp)
+	void naveAbrirSaidas();
+	int naveContarSaidas(bool doAssistente);
+	void naveTrocarSaidasAssistente(obs_data_array_t *novas);
 };
 
 class AspectRatioPixmapLabel : public QLabel {

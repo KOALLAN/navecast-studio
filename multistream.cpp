@@ -1,6 +1,7 @@
 #include "config-utils.hpp"
 #include "multistream.hpp"
 #include "navecast.hpp"
+#include "assistente.hpp"
 #include "obs-module.h"
 #include "version.h"
 #include <obs-frontend-api.h>
@@ -52,6 +53,16 @@ bool obs_module_load(void)
 		return false;
 	}
 	blog(LOG_INFO, "[NaveCast Studio] loaded version %s", PROJECT_VERSION);
+
+	// Primeira abertura do OBS: o assistente de autoconfiguração do próprio OBS NÃO abre (ele confere
+	// user.ini [General] FirstRun logo depois de carregar os plugins); o assistente da Nave abre no lugar.
+	config_t *usuario = obs_frontend_get_user_config();
+	if (usuario && !config_get_bool(usuario, "General", "FirstRun")) {
+		config_set_bool(usuario, "General", "FirstRun", true);
+		config_save_safe(usuario, "tmp", nullptr);
+		NaveAssistente::marcarPrimeiraAberturaObs();
+		blog(LOG_INFO, "[NaveCast Studio] primeira abertura do OBS: o assistente da Nave abre no lugar do assistente do OBS");
+	}
 
 	const auto main_window = static_cast<QMainWindow *>(obs_frontend_get_main_window());
 	multistream_dock = new MultistreamDock(main_window);
@@ -1572,3 +1583,82 @@ void AspectRatioPixmapLabel::resizeEvent(QResizeEvent *e)
 		QLabel::setPixmap(scaledPixmap());
 	}
 }
+
+// ---------------- assistente de configuração ----------------
+// As plataformas extras que o assistente configura viram saídas desta doca (marcadas com
+// "nave_assistente"). Refazer o assistente troca só essas; as que a pessoa criou à mão ficam.
+
+void MultistreamDock::naveAbrirSaidas()
+{
+	if (configButton) {
+		configButton->click();
+	}
+}
+
+int MultistreamDock::naveContarSaidas(bool doAssistente)
+{
+	if (!current_config) {
+		LoadSettingsFile();
+	}
+	auto lista = current_config ? obs_data_get_array(current_config, "outputs") : nullptr;
+	int n = 0;
+	for (size_t i = 0; i < obs_data_array_count(lista); i++) {
+		obs_data_t *o = obs_data_array_item(lista, i);
+		if (obs_data_get_bool(o, "nave_assistente") == doAssistente) {
+			n++;
+		}
+		obs_data_release(o);
+	}
+	obs_data_array_release(lista);
+	return n;
+}
+
+void MultistreamDock::naveTrocarSaidasAssistente(obs_data_array_t *novas)
+{
+	if (!current_config) {
+		LoadSettingsFile();
+	}
+	if (!current_config) {
+		return;
+	}
+	auto velhas = obs_data_get_array(current_config, "outputs");
+	auto lista = obs_data_array_create();
+	for (size_t i = 0; i < obs_data_array_count(velhas); i++) {
+		obs_data_t *o = obs_data_array_item(velhas, i);
+		if (!obs_data_get_bool(o, "nave_assistente")) {
+			obs_data_array_push_back(lista, o);
+		}
+		obs_data_release(o);
+	}
+	obs_data_array_release(velhas);
+	for (size_t i = 0; i < obs_data_array_count(novas); i++) {
+		obs_data_t *o = obs_data_array_item(novas, i);
+		obs_data_array_push_back(lista, o);
+		obs_data_release(o);
+	}
+	obs_data_set_array(current_config, "outputs", lista);
+	obs_data_array_release(lista);
+	SaveSettings();
+	LoadSettings();
+	blog(LOG_INFO, "[NaveCast Studio] assistente: %d plataforma(s) extra(s) configurada(s)", (int)obs_data_array_count(novas));
+}
+
+void navecast_abrir_saidas()
+{
+	if (multistream_dock) {
+		multistream_dock->naveAbrirSaidas();
+	}
+}
+
+int navecast_contar_saidas(bool doAssistente)
+{
+	return multistream_dock ? multistream_dock->naveContarSaidas(doAssistente) : 0;
+}
+
+void navecast_trocar_saidas_assistente(obs_data_array_t *novas)
+{
+	if (multistream_dock) {
+		multistream_dock->naveTrocarSaidasAssistente(novas);
+	}
+}
+

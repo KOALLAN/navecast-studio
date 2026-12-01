@@ -6,6 +6,7 @@
 // License, or (at your option) any later version. (Baseado no Aitum Multistream, também GPL-2.0.)
 
 #include "navecast.hpp"
+#include "assistente.hpp"
 #include "version.h"
 
 #include <obs-module.h>
@@ -228,6 +229,7 @@ NaveCastPainel::NaveCastPainel(QWidget *parent) : QFrame(parent)
 		"#ncTitulo { font-weight: bold; font-size: 14px; }"
 		"#ncEstado { color: #1fffa9; font-weight: bold; }"
 		"#ncDetalhe { color: #aab4af; }"
+		"#ncAviso { color: #ffcf6b; font-weight: bold; }"
 		"#ncPrincipal { background: #1fffa9; color: #04140d; font-weight: bold; border: 0; border-radius: 8px; padding: 6px 12px; }"
 		"#ncPrincipal:hover { background: #5bffc2; }"
 		"#ncSecundario { background: #17211d; color: #e9eeec; border: 1px solid #2c3a34; border-radius: 8px; padding: 5px 10px; }"
@@ -270,7 +272,36 @@ NaveCastPainel::NaveCastPainel(QWidget *parent) : QFrame(parent)
 	linha->addWidget(botaoPainel, 1);
 	linha->addWidget(botaoDesvincular, 1);
 	layout->addLayout(linha);
+
+	// assistente de configuração: refazer a análise (qualidade da live e da gravação) ou só as plataformas
+	auto linhaAssistente = new QHBoxLayout;
+	botaoReanalisar = new QPushButton(QString::fromUtf8("Reanalisar"));
+	botaoReanalisar->setObjectName("ncSecundario");
+	botaoReanalisar->setCursor(Qt::PointingHandCursor);
+	botaoReanalisar->setToolTip(QString::fromUtf8("Testa o PC e a internet de novo e ajusta a qualidade da live e da gravação"));
+	botaoPlataformas = new QPushButton(QString::fromUtf8("Plataformas"));
+	botaoPlataformas->setObjectName("ncSecundario");
+	botaoPlataformas->setCursor(Qt::PointingHandCursor);
+	botaoPlataformas->setToolTip(QString::fromUtf8("Passo a passo para configurar onde a live vai (YouTube, Twitch, Kick, Facebook…)"));
+	linhaAssistente->addWidget(botaoReanalisar, 1);
+	linhaAssistente->addWidget(botaoPlataformas, 1);
+	layout->addLayout(linhaAssistente);
+
+	// versão nova do NaveCast Studio
+	avisoVersao = new QLabel;
+	avisoVersao->setObjectName("ncAviso");
+	avisoVersao->setWordWrap(true);
+	avisoVersao->setVisible(false);
+	layout->addWidget(avisoVersao);
+	botaoAtualizar = new QPushButton(QString::fromUtf8("Baixar a atualização"));
+	botaoAtualizar->setObjectName("ncPrincipal");
+	botaoAtualizar->setCursor(Qt::PointingHandCursor);
+	botaoAtualizar->setVisible(false);
+	layout->addWidget(botaoAtualizar);
 	setLayout(layout);
+	connect(botaoReanalisar, &QPushButton::clicked, [] { NaveAssistente::abrir(NaveAssistente::Reanalisar); });
+	connect(botaoPlataformas, &QPushButton::clicked, [] { NaveAssistente::abrir(NaveAssistente::Plataformas); });
+	connect(botaoAtualizar, &QPushButton::clicked, [this] { QDesktopServices::openUrl(QUrl(QString::fromStdString(servidor + "/baixar/navecast-studio"))); });
 
 	connect(botaoPrincipal, &QPushButton::clicked, [this] {
 		if (token.empty()) {
@@ -626,6 +657,9 @@ void NaveCastPainel::eventoFrontend(enum obs_frontend_event event, void *dados)
 	auto eu = static_cast<NaveCastPainel *>(dados);
 	if (event == OBS_FRONTEND_EVENT_FINISHED_LOADING) {
 		QTimer::singleShot(800, eu, [eu] { eu->mostrarDocaPrimeiraVez(); });
+		// o assistente de configuração abre sozinho na primeira vez (no lugar do assistente do OBS)
+		QTimer::singleShot(1600, eu, [] { NaveAssistente::talvezPrimeiraVez(); });
+		QTimer::singleShot(4000, eu, [eu] { eu->conferirVersao(); });
 	}
 	if (event == OBS_FRONTEND_EVENT_FINISHED_LOADING || event == OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGED) {
 		// OBS abriu ou trocou de coleção de cenas: confere se a fonte da sala está lá e com o link certo
@@ -655,3 +689,34 @@ void NaveCastPainel::mostrarDocaPrimeiraVez()
 	salvar();
 	blog(LOG_INFO, "[NaveCast Studio] doca mostrada na primeira abertura");
 }
+
+// ---------------- versão nova ----------------
+// O servidor da Nave diz qual é a versão atual do NaveCast Studio (GET /api/obs/versao, sem dados do PC).
+
+static int numeroVersao(const std::string &v)
+{
+	int a = 0, b = 0, c = 0;
+	if (sscanf(v.c_str(), "%d.%d.%d", &a, &b, &c) != 3) {
+		return 0;
+	}
+	return a * 1000000 + b * 1000 + c;
+}
+
+void NaveCastPainel::conferirVersao()
+{
+	requisitar("GET", "/api/obs/versao", "", [this](long status, obs_data_t *d) {
+		if (status != 200) {
+			return;
+		}
+		std::string v = obs_data_get_string(d, "versao");
+		if (numeroVersao(v) > numeroVersao(PROJECT_VERSION)) {
+			avisoVersao->setText(QString::fromUtf8("Nova versão do NaveCast Studio: %1 (você tem a %2).")
+						     .arg(QString::fromStdString(v).toHtmlEscaped())
+						     .arg(QString::fromUtf8(PROJECT_VERSION)));
+			avisoVersao->setVisible(true);
+			botaoAtualizar->setVisible(true);
+			blog(LOG_INFO, "[NaveCast Studio] versão nova disponível: %s", v.c_str());
+		}
+	});
+}
+

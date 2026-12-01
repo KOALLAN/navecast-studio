@@ -49,6 +49,9 @@ target_link_libraries(${PROJECT_NAME} PRIVATE CURL::libcurl)
 if(OS_WINDOWS)
   # DPAPI (CryptProtectData): o token do vínculo fica criptografado para a conta do Windows
   target_link_libraries(${PROJECT_NAME} PRIVATE crypt32)
+  # assistente de configuração: placas de vídeo (DXGI), uso da placa por programa (PDH), nome dos programas
+  # (version) e memória por programa (psapi)
+  target_link_libraries(${PROJECT_NAME} PRIVATE dxgi pdh version psapi)
 endif()
 
 configure_file(${CMAKE_CURRENT_SOURCE_DIR}/version.h.in ${CMAKE_CURRENT_SOURCE_DIR}/version.h)
@@ -64,6 +67,8 @@ target_sources(${PROJECT_NAME} PRIVATE
   stream-key-input.cpp
   multistream.cpp
   navecast.cpp
+  assistente.cpp
+  hardware.cpp
   file-updater.c
 	resources.qrc
 	config-dialog.hpp
@@ -72,6 +77,8 @@ target_sources(${PROJECT_NAME} PRIVATE
 	stream-key-input.hpp
     multistream.hpp
 	navecast.hpp
+	assistente.hpp
+	hardware.hpp
 	file-updater.h)
 
 if(BUILD_OUT_OF_TREE)

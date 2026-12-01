@@ -14,6 +14,11 @@
 #include <string>
 #include <obs-frontend-api.h>
 
+// saídas extras da doca (multistream.cpp), usadas pelo assistente de configuração
+void navecast_abrir_saidas();
+int navecast_contar_saidas(bool doAssistente);
+void navecast_trocar_saidas_assistente(obs_data_array_t *novas);
+
 class NaveCastPainel : public QFrame {
 	Q_OBJECT
 
@@ -44,6 +49,10 @@ private:
 	QPushButton *botaoPrincipal = nullptr;
 	QPushButton *botaoPainel = nullptr;
 	QPushButton *botaoDesvincular = nullptr;
+	QPushButton *botaoReanalisar = nullptr;
+	QPushButton *botaoPlataformas = nullptr;
+	QLabel *avisoVersao = nullptr;
+	QPushButton *botaoAtualizar = nullptr;
 	QTimer conferirTimer;
 	QTimer salaTimer;
 	QTimer comandoTimer; // Iniciar/Parar a live pedido pelo painel (60 s; 3 s com o painel aberto)
@@ -56,6 +65,7 @@ private:
 	void conferirVinculo();
 	void desvincular();
 	void buscarComando();
+	void conferirVersao();
 	void garantirFonte(const std::string &url);
 	void requisitar(const std::string &metodo, const std::string &caminho, const std::string &corpo,
 			std::function<void(long, obs_data_t *)> aoTerminar);
