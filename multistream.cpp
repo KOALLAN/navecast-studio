@@ -1643,6 +1643,65 @@ void MultistreamDock::naveTrocarSaidasAssistente(obs_data_array_t *novas)
 	blog(LOG_INFO, "[NaveCast Studio] assistente: %d plataforma(s) extra(s) configurada(s)", (int)obs_data_array_count(novas));
 }
 
+bool MultistreamDock::naveLerSaidaAssistente(const char *nome, std::string &servidor, std::string &chave)
+{
+	if (!current_config) {
+		LoadSettingsFile();
+	}
+	auto lista = current_config ? obs_data_get_array(current_config, "outputs") : nullptr;
+	bool achou = false;
+	for (size_t i = 0; i < obs_data_array_count(lista) && !achou; i++) {
+		obs_data_t *o = obs_data_array_item(lista, i);
+		if (obs_data_get_bool(o, "nave_assistente") && strcmp(obs_data_get_string(o, "name"), nome) == 0) {
+			servidor = obs_data_get_string(o, "stream_server");
+			chave = obs_data_get_string(o, "stream_key");
+			achou = true;
+		}
+		obs_data_release(o);
+	}
+	obs_data_array_release(lista);
+	return achou;
+}
+
+// o perfil temporário do assistente (já apagado no OBS) sai também da lista de perfis desta doca
+void MultistreamDock::naveEsquecerPerfil(const char *perfil)
+{
+	char *path = obs_module_config_path("config.json");
+	if (!path) {
+		return;
+	}
+	obs_data_t *config = obs_data_create_from_json_file_safe(path, "bak");
+	if (config) {
+		auto perfis = obs_data_get_array(config, "profiles");
+		auto novos = obs_data_array_create();
+		for (size_t i = 0; i < obs_data_array_count(perfis); i++) {
+			obs_data_t *p = obs_data_array_item(perfis, i);
+			if (strcmp(obs_data_get_string(p, "name"), perfil) != 0) {
+				obs_data_array_push_back(novos, p);
+			}
+			obs_data_release(p);
+		}
+		obs_data_set_array(config, "profiles", novos);
+		obs_data_array_release(novos);
+		obs_data_array_release(perfis);
+		obs_data_save_json_safe(config, path, "tmp", "bak");
+		obs_data_release(config);
+	}
+	bfree(path);
+}
+
+bool navecast_ler_saida_assistente(const char *nome, std::string &servidor, std::string &chave)
+{
+	return multistream_dock && multistream_dock->naveLerSaidaAssistente(nome, servidor, chave);
+}
+
+void navecast_esquecer_perfil(const char *perfil)
+{
+	if (multistream_dock) {
+		multistream_dock->naveEsquecerPerfil(perfil);
+	}
+}
+
 void navecast_abrir_saidas()
 {
 	if (multistream_dock) {

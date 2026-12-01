@@ -18,6 +18,8 @@
 void navecast_abrir_saidas();
 int navecast_contar_saidas(bool doAssistente);
 void navecast_trocar_saidas_assistente(obs_data_array_t *novas);
+bool navecast_ler_saida_assistente(const char *nome, std::string &servidor, std::string &chave);
+void navecast_esquecer_perfil(const char *perfil);
 
 class NaveCastPainel : public QFrame {
 	Q_OBJECT

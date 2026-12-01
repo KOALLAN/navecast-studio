@@ -83,6 +83,8 @@ public:
 	void naveAbrirSaidas();
 	int naveContarSaidas(bool doAssistente);
 	void naveTrocarSaidasAssistente(obs_data_array_t *novas);
+	bool naveLerSaidaAssistente(const char *nome, std::string &servidor, std::string &chave);
+	void naveEsquecerPerfil(const char *perfil);
 };
 
 class AspectRatioPixmapLabel : public QLabel {
