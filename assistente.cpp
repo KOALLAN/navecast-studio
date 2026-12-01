@@ -116,6 +116,12 @@ static const PlataformaDef PLATAFORMAS[] = {
 };
 static const int N_PLATAFORMAS = 5;
 
+// "a conta do YouTube", "a conta da Twitch"
+static QString doDa(const PlataformaDef &d)
+{
+	return QString::fromUtf8(strcmp(d.id, "twitch") == 0 || strcmp(d.id, "kick") == 0 ? "da" : "do");
+}
+
 static int idealDe(const PlataformaDef &d, int q)
 {
 	return d.ideal[q];
@@ -1017,7 +1023,7 @@ void NaveAssistente::mostrarPlataforma(int i)
 
 	if (e.principal && d.login) {
 		// YouTube ou Twitch como principal: conectar a conta (recomendado) ou colar a chave
-		auto opLogin = opcao(t("🔑  <b>Entrar com a conta do %1</b> (recomendado)").arg(t(d.nome)),
+		auto opLogin = opcao(t("🔑  <b>Entrar com a conta %1 %2</b> (recomendado)").arg(doDa(d)).arg(t(d.nome)),
 				     t("Abre o login. Depois, o chat aparece dentro do OBS."));
 		auto opChave = opcao(t("⌨  <b>Colar a chave</b>"), t("Copie a chave no site e cole aqui."));
 		platCorpo->addWidget(opLogin);
@@ -1036,7 +1042,7 @@ void NaveAssistente::mostrarPlataforma(int i)
 		connect(opLogin, &QPushButton::clicked, this, [this, marcar, dp] {
 			marcar(true);
 			definirServicoPrincipal(*dp, "", "");
-			platEstado->setText(t("Abrindo o login do %1…").arg(t(dp->nome)));
+			platEstado->setText(t("Abrindo o login %1 %2…").arg(doDa(*dp)).arg(t(dp->nome)));
 			platEstado->setStyleSheet("");
 			QPointer<NaveAssistente> eu = this;
 			// abre direto a janela de login do OBS (sem a janela de Configurações) e volta quando ela fecha
@@ -1054,7 +1060,7 @@ void NaveAssistente::mostrarPlataforma(int i)
 		if (e.login || (jaConectada && e.chave.empty())) {
 			marcar(true);
 			if (jaConectada) {
-				platEstado->setText(t("✓ Conta do %1 conectada no OBS.").arg(t(d.nome)));
+				platEstado->setText(t("✓ Conta %1 %2 conectada no OBS.").arg(doDa(d)).arg(t(d.nome)));
 			}
 		} else {
 			marcar(false);

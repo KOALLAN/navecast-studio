@@ -109,7 +109,7 @@ static void arrumarDocas()
 			continue;
 		}
 		arrumados.insert(nome);
-		d->close();
+		d->setVisible(false); // (close() faz o OBS mostrar o aviso "Fechar janela de painel")
 		blog(LOG_INFO, "[NaveCast Studio] visual: painel '%s' fechado (abre pelo menu Painéis)", nome);
 	}
 }
@@ -137,7 +137,7 @@ void aplicarSimples()
 	}
 	for (const char *nome : MONTAGEM) {
 		if (auto d = m->findChild<QDockWidget *>(QString::fromUtf8(nome))) {
-			d->close();
+			d->setVisible(false); // esconde sem o aviso do OBS (o menu Painéis mostra de novo)
 		}
 	}
 	// o painel NaveCast à direita, os controles embaixo
