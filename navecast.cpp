@@ -289,24 +289,6 @@ NaveCastPainel::NaveCastPainel(QWidget *parent) : QFrame(parent)
 	linhaAssistente->addWidget(botaoReanalisar, 1);
 	linhaAssistente->addWidget(botaoPlataformas, 1);
 	layout->addLayout(linhaAssistente);
-	// visual simples (só o que a live do podcast usa) ou completo (Cenas, Fontes, Mixer, Transições)
-	botaoVisual = new QPushButton;
-	botaoVisual->setObjectName("ncLink");
-	botaoVisual->setCursor(Qt::PointingHandCursor);
-	auto textoVisual = [this] {
-		botaoVisual->setText(visual::simplesAtivo() ? QString::fromUtf8("Mostrar cenas, fontes e mixer do OBS")
-							    : QString::fromUtf8("Deixar o OBS no visual simples"));
-	};
-	textoVisual();
-	visual::aoMudar(textoVisual);
-	layout->addWidget(botaoVisual, 0, Qt::AlignHCenter);
-	connect(botaoVisual, &QPushButton::clicked, [] {
-		if (visual::simplesAtivo()) {
-			visual::mostrarCompleto();
-		} else {
-			visual::aplicarSimples();
-		}
-	});
 
 	// versão nova do NaveCast Studio
 	avisoVersao = new QLabel;
@@ -330,6 +312,7 @@ NaveCastPainel::NaveCastPainel(QWidget *parent) : QFrame(parent)
 				comecarVinculo();
 			} else {
 				// cancelar o vínculo em andamento
+				blog(LOG_INFO, "[NaveCast Studio] vínculo: cancelado no OBS");
 				codigo.clear();
 				segredo.clear();
 				conferirTimer.stop();
@@ -416,6 +399,7 @@ void NaveCastPainel::comecarVinculo()
 	requisitar("POST", "/api/obs/vincular", json, [this](long status, obs_data_t *d) {
 		botaoPrincipal->setEnabled(true);
 		if (status != 200) {
+			blog(LOG_WARNING, "[NaveCast Studio] vínculo: o estúdio não respondeu ao pedido de código (HTTP %ld)", status);
 			estado->setText(QString::fromUtf8("Sem conexão com o estúdio"));
 			detalhe->setText(QString::fromUtf8("Confira a internet e tente de novo."));
 			return;
@@ -430,6 +414,7 @@ void NaveCastPainel::comecarVinculo()
 		codigo = obs_data_get_string(d, "codigo");
 		segredo = obs_data_get_string(d, "segredo");
 		codigoExpira = QDateTime::currentMSecsSinceEpoch() + 10 * 60 * 1000;
+		blog(LOG_INFO, "[NaveCast Studio] vínculo: código %s criado, navegador aberto para confirmar", codigo.c_str());
 		QDesktopServices::openUrl(QUrl(QString::fromStdString(servidor + caminho)));
 		conferirTimer.start();
 		desenhar();
@@ -443,6 +428,7 @@ void NaveCastPainel::conferirVinculo()
 		return;
 	}
 	if (QDateTime::currentMSecsSinceEpoch() > codigoExpira) {
+		blog(LOG_INFO, "[NaveCast Studio] vínculo: o código venceu sem ser confirmado no navegador");
 		codigo.clear();
 		segredo.clear();
 		conferirTimer.stop();
@@ -461,6 +447,7 @@ void NaveCastPainel::conferirVinculo()
 		}
 		std::string situacao = obs_data_get_string(d, "situacao");
 		if (situacao == "vinculado") {
+			blog(LOG_INFO, "[NaveCast Studio] vínculo: confirmado no navegador, OBS vinculado ao estúdio");
 			token = obs_data_get_string(d, "token");
 			obs_data_t *est = obs_data_get_obj(d, "estudio");
 			if (est) {
@@ -476,6 +463,7 @@ void NaveCastPainel::conferirVinculo()
 			comandoTimer.start();
 			atualizarSala();
 		} else if (situacao == "vencido") {
+			blog(LOG_INFO, "[NaveCast Studio] vínculo: o estúdio diz que o código venceu");
 			codigo.clear();
 			segredo.clear();
 			conferirTimer.stop();

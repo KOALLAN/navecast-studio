@@ -3,7 +3,8 @@
 //  - login direto na conta (YouTube/Twitch) usando o próprio botão "Conectar conta" do OBS, sem mostrar
 //    a janela de Configurações (só a janela de login aparece);
 //  - o chat da plataforma principal encaixado à esquerda; os outros painéis que o login cria ficam fechados;
-//  - visual simples: esconde Cenas, Fontes, Mixer de áudio e Transições (dá para voltar pelo painel NaveCast).
+//  - Cenas, Fontes, Mixer de áudio e Transições ficam sempre visíveis e encaixados (o "visual simples" da
+//    1.3.0, que os escondia, saiu na 1.3.1).
 // Copyright (C) 2026 Estúdios Nave — GPL-2.0
 
 #include <functional>
@@ -13,8 +14,8 @@ namespace visual {
 // abre o login da conta do serviço (nome do serviço na lista do OBS, ex.: "YouTube - RTMPS", "Twitch").
 // Volta quando a pessoa termina ou desiste; fim(true) se a conta ficou conectada.
 void conectarConta(const std::string &servicoObs, std::function<void(bool)> fim);
-// visual simples (esconde os painéis de montagem do OBS) ou completo (mostra de novo)
-void aplicarSimples();
+// mostra e encaixa os painéis do OBS (Cenas, Fontes, Mixer, Transições, Controles) e o painel NaveCast
+void aplicarSimples(); // (não é mais usado: fica só para referência)
 void mostrarCompleto();
 bool simplesAtivo();
 // encaixa o chat à esquerda e fecha os outros painéis do login, por alguns segundos (eles aparecem aos poucos)

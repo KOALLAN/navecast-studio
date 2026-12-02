@@ -11,9 +11,10 @@ Plugin da **[Estúdios Nave](https://www.estudiosnave.com.br/podcastvirtual/)** 
 
 O `NaveCast-Studio-Instalador.exe` decide sozinho e explica a escolha na tela:
 
-- **Computador sem OBS:** instala o OBS Studio 33.0.3 oficial e o plugin em `ProgramData\obs-studio\plugins\navecast-studio`.
-- **Computador que já tem OBS:** instala um **OBS Studio 33.0.3 portátil separado** em `%LOCALAPPDATA%\NaveCast Studio\OBS 33.0.3`, com o plugin e um atalho próprio. O OBS da pessoa (cenas, plugins e configurações) não é tocado.
-- **Reinstalação:** atualiza no mesmo lugar.
+- **Computador sem OBS:** instala o OBS Studio 33.0.3 oficial (na pasta que a pessoa escolher) e o plugin em `ProgramData\obs-studio\plugins\navecast-studio`.
+- **Computador que já tem OBS:** instala um **OBS Studio 33.0.3 portátil separado** na pasta que a pessoa escolher (padrão `%LOCALAPPDATA%\NaveCast Studio\OBS 33.0.3`), com o plugin. O OBS da pessoa (cenas, plugins e configurações) não é tocado.
+- **Reinstalação:** atualiza no mesmo lugar, sem perguntar a pasta.
+- **Atalhos:** "NaveCast Studio" e "Desinstalar NaveCast Studio" na área de trabalho e no menu Iniciar; também aparece em Configurações > Aplicativos instalados. A desinstalação apaga tudo o que o NaveCast criou (no portátil, a pasta inteira, com as configurações do OBS) e, se o NaveCast instalou o OBS oficial, pergunta se tira o OBS também.
 
 Os dois OBS vêm do release oficial do projeto OBS, com o SHA-256 conferido (`instalador/preparar.ps1`).
 

@@ -165,11 +165,25 @@ void mostrarCompleto()
 	if (!m) {
 		return;
 	}
-	for (const char *nome : MONTAGEM) {
+	// Cenas, Fontes, Mixer, Transições e Controles visíveis e encaixados embaixo (nada solto pela tela)
+	for (const char *nome : {"scenesDock", "sourcesDock", "mixerDock", "transitionsDock", "controlsDock"}) {
 		if (auto d = m->findChild<QDockWidget *>(QString::fromUtf8(nome))) {
+			if (d->isFloating()) {
+				d->setFloating(false);
+				m->addDockWidget(Qt::BottomDockWidgetArea, d);
+			}
 			d->show();
 		}
 	}
+	// o painel NaveCast encaixado à direita
+	if (auto nave = m->findChild<QDockWidget *>(QStringLiteral("NaveCastStudioDock"))) {
+		if (nave->isFloating()) {
+			nave->setFloating(false);
+			m->addDockWidget(Qt::RightDockWidgetArea, nave);
+		}
+		nave->show();
+	}
+	arrumarDocas();
 	gravarSimples(false);
 	if (avisar) {
 		avisar();
@@ -179,10 +193,12 @@ void mostrarCompleto()
 
 void aoAbrirObs()
 {
+	// a versão 1.3.0 escondia Cenas, Fontes e Mixer ("visual simples"): agora eles ficam sempre no OBS
 	if (lerSimples()) {
-		// o OBS lembra o que estava aberto; os painéis do login (Twitch) aparecem uns segundos depois
-		vigiarDocas(40);
+		mostrarCompleto();
 	}
+	// os painéis do login (Twitch) aparecem uns segundos depois da abertura
+	vigiarDocas(40);
 	// só para testes: dois painéis soltos como os que o login da Twitch cria
 	if (!qgetenv("NAVECAST_TESTE_DOCAS").isEmpty()) {
 		QMainWindow *m = janelaObs();
@@ -298,8 +314,16 @@ void conectarConta(const std::string &servicoObs, std::function<void(bool)> fim)
 			}
 		}
 		if (!botao) {
-			blog(LOG_WARNING, "[NaveCast Studio] login direto: o botão Conectar conta não apareceu para '%s'",
-			     servico.toUtf8().constData());
+			// sem o "Conectar conta" mas com o "Desconectar": a conta já estava conectada (2º clique)
+			auto sairJa = w->findChild<QPushButton *>(QStringLiteral("disconnectAccount"));
+			*conectou = sairJa && sairJa->isVisible();
+			if (*conectou) {
+				blog(LOG_INFO, "[NaveCast Studio] login direto: a conta de '%s' já estava conectada",
+				     servico.toUtf8().constData());
+			} else {
+				blog(LOG_WARNING, "[NaveCast Studio] login direto: o botão Conectar conta não apareceu para '%s'",
+				     servico.toUtf8().constData());
+			}
 			fecharAjustes(w, false);
 			return;
 		}

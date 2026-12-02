@@ -927,11 +927,19 @@ void NaveAssistente::comecarPlataformas()
 }
 
 // conectou a conta no OBS? (Configurações > Transmissão > Conectar conta grava o tipo em [Auth])
+// O OBS grava o tipo do YouTube como "YouTube - RTMP" mesmo com o serviço "YouTube - RTMPS" (as três
+// variantes do YouTube usam o mesmo login): compara pelo nome da plataforma, não pelo serviço exato.
 static bool contaConectada(const PlataformaDef &d)
 {
 	config_t *c = obs_frontend_get_profile_config();
 	const char *tipo = c ? config_get_string(c, "Auth", "Type") : nullptr;
-	return tipo && d.servicoObs && strcmp(tipo, d.servicoObs) == 0;
+	if (!tipo || !*tipo || !d.servicoObs) {
+		return false;
+	}
+	if (strcmp(tipo, d.servicoObs) == 0) {
+		return true;
+	}
+	return strcmp(d.id, "youtube") == 0 && strncmp(tipo, "YouTube", 7) == 0;
 }
 
 // a plataforma principal vai para Configurações > Transmissão do OBS
@@ -3001,7 +3009,7 @@ QWidget *NaveAssistente::paginaOrientacoes()
 			mostrarOrientacao(orientIdx + 1);
 		} else {
 			if (modo != Reanalisar) {
-				visual::aplicarSimples();
+				visual::mostrarCompleto();
 			}
 			close();
 		}
@@ -3056,7 +3064,7 @@ void NaveAssistente::mostrarOrientacao(int i)
 		cl->setContentsMargins(18, 12, 18, 12);
 		cl->setSpacing(6);
 		if (modo != Reanalisar) {
-			cl->addWidget(rotulo(t("✨ O OBS fica no <b>visual simples</b>: só o que a live usa."), "aTexto"));
+			cl->addWidget(rotulo(t("🎛️ Cenas, Fontes e Mixer de áudio ficam encaixados no OBS, como sempre."), "aTexto"));
 		}
 		cl->addWidget(rotulo(t("🔄 Precisa refazer? No painel <b>NaveCast Studio</b>: <b>Reanalisar</b> ou <b>Plataformas</b>."), "aTexto"));
 		listaOrientacoes->addWidget(cartao);
