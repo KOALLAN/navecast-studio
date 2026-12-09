@@ -2,7 +2,7 @@
 // NaveCast Studio — Assistente de configuração para live e gravação.
 // Três jeitos de abrir:
 //   Completo (sozinho, na primeira vez, no lugar do assistente do próprio OBS):
-//     plataformas (a 1ª marcada é a principal) -> configurar cada uma (login ou chave) -> teste de velocidade
+//     conta NaveCast (navegador) -> plataformas (a 1ª marcada é a principal) -> chave de cada uma -> teste de velocidade
 //     da internet -> análise do PC e teste da live + gravação -> taxa de cada plataforma -> pasta das gravações
 //     -> orientações de cada plataforma (título, chat)
 //   Reanalisar (botão do painel): internet -> PC -> resultado -> pasta das gravações
@@ -89,7 +89,7 @@ struct Qualidade {
 struct Escolha {
 	int def = 0;           // índice na tabela de plataformas
 	bool principal = false;
-	bool login = false;    // YouTube/Twitch principal: conta conectada no OBS (sem chave)
+	bool login = false;    // (1.3: conta conectada no OBS) desde a 1.4.0 é sempre falso: tudo pela chave
 	bool ativa = true;     // desmarcada no resultado: sai da live
 	std::string nome;      // "Outra (RTMP)": o nome que a pessoa deu
 	std::string servidor;
@@ -132,6 +132,11 @@ private:
 	Modo modo;
 	QStackedWidget *paginas = nullptr;
 	QPushButton *botaoComecar = nullptr;
+	// conta NaveCast (primeira tela)
+	QLabel *contaTexto = nullptr;
+	QLabel *contaCodigo = nullptr;
+	QPushButton *contaPular = nullptr;
+	bool contaEsperando = false;
 	QLabel *etapaRotulo = nullptr;    // "ETAPA 2 DE 6 · INTERNET"
 	QProgressBar *barraEtapas = nullptr;
 	QLabel *avisoAtivo = nullptr;
@@ -151,8 +156,6 @@ private:
 	QLineEdit *campoNome = nullptr;
 	QLineEdit *campoServidor = nullptr;
 	QLineEdit *campoChave = nullptr;
-	QLabel *platEstado = nullptr;
-	bool platLoginEscolhido = false;
 	// teste de velocidade
 	Velocimetro *velocimetro = nullptr;
 	QLabel *velocTitulo = nullptr;
@@ -229,6 +232,7 @@ private:
 	QWidget *paginaGravacao();
 	QWidget *paginaOrientacoes();
 
+	void atualizarConta();
 	void atualizarEscolha();
 	void comecarPlataformas();
 	void mostrarPlataforma(int i);

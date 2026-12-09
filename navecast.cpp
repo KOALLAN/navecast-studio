@@ -25,6 +25,7 @@
 #include <QHBoxLayout>
 #include <QListWidget>
 #include <QMainWindow>
+#include <QMenu>
 #include <QMessageBox>
 #include <QRegularExpression>
 #include <QSysInfo>
@@ -220,40 +221,63 @@ void NaveCastPainel::salvar()
 }
 
 // ---------------- interface ----------------
+// Pouco texto na tela: o estado fica numa bolinha ao lado do título, a ação principal é um botão só e o
+// resto (atualizar a sala, desvincular) fica no menu "⋯".
+
+static QPointer<NaveCastPainel> painelAtual;
+
+NaveCastPainel *NaveCastPainel::atual()
+{
+	return painelAtual.data();
+}
 
 NaveCastPainel::NaveCastPainel(QWidget *parent) : QFrame(parent)
 {
+	painelAtual = this;
 	setObjectName("navecastPainel");
 	setStyleSheet(QString::fromUtf8(
-		"#navecastPainel { background: #070b09; border: 1px solid #1fffa9; border-radius: 10px; }"
+		"#navecastPainel { background: #070b09; border: 1px solid #1f2b26; border-radius: 12px; }"
 		"#navecastPainel QLabel { color: #e9eeec; background: transparent; }"
-		"#ncTitulo { font-weight: bold; font-size: 14px; }"
-		"#ncEstado { color: #1fffa9; font-weight: bold; }"
-		"#ncDetalhe { color: #aab4af; }"
-		"#ncAviso { color: #ffcf6b; font-weight: bold; }"
-		"#ncPrincipal { background: #1fffa9; color: #04140d; font-weight: bold; border: 0; border-radius: 8px; padding: 6px 12px; }"
+		"#ncTitulo { font-weight: bold; font-size: 13px; }"
+		"#ncEstado { font-size: 11px; font-weight: bold; border-radius: 9px; padding: 2px 8px; }"
+		"#ncDetalhe { color: #aab4af; font-size: 12px; }"
+		"#ncPrincipal { background: #1fffa9; color: #04140d; font-weight: bold; border: 0; border-radius: 9px; padding: 8px 12px; }"
 		"#ncPrincipal:hover { background: #5bffc2; }"
-		"#ncSecundario { background: #17211d; color: #e9eeec; border: 1px solid #2c3a34; border-radius: 8px; padding: 5px 10px; }"
+		"#ncPrincipal:disabled { background: #24493b; color: #6f8a7f; }"
+		"#ncSecundario { background: #121a17; color: #e9eeec; border: 1px solid #26332d; border-radius: 9px; padding: 6px 10px; }"
 		"#ncSecundario:hover { border-color: #1fffa9; }"
-		"#ncLink { background: transparent; color: #8fa39a; border: 0; text-decoration: underline; padding: 2px; }"
-		"#ncLink:hover { color: #e9eeec; }"));
+		"#ncMais { background: transparent; color: #8fa39a; border: 0; font-size: 16px; font-weight: bold; padding: 0 4px; }"
+		"#ncMais:hover { color: #ffffff; }"
+		"#ncMais::menu-indicator { image: none; width: 0; }"
+		"#ncLink { background: transparent; color: #1fffa9; border: 0; font-weight: bold; padding: 0; }"
+		"#ncLink:hover { color: #5bffc2; }"
+		"#ncVersao { color: #ffcf6b; font-size: 12px; }"));
 	auto layout = new QVBoxLayout;
-	layout->setContentsMargins(10, 8, 10, 10);
-	layout->setSpacing(6);
+	layout->setContentsMargins(12, 10, 12, 12);
+	layout->setSpacing(8);
 
 	auto topo = new QHBoxLayout;
+	topo->setSpacing(8);
 	auto logo = new QLabel;
-	logo->setPixmap(QPixmap(":/navecast/media/nave.png").scaledToHeight(26, Qt::SmoothTransformation));
+	logo->setPixmap(QPixmap(":/navecast/media/nave.png").scaledToHeight(20, Qt::SmoothTransformation));
 	topo->addWidget(logo);
-	titulo = new QLabel(QString::fromUtf8("NaveCast Studio"));
+	auto titulo = new QLabel(QString::fromUtf8("NaveCast Studio"));
 	titulo->setObjectName("ncTitulo");
 	topo->addWidget(titulo, 1);
-	layout->addLayout(topo);
-
 	estado = new QLabel;
 	estado->setObjectName("ncEstado");
-	estado->setWordWrap(true);
-	layout->addWidget(estado);
+	topo->addWidget(estado);
+	botaoMais = new QPushButton(QString::fromUtf8("⋯"));
+	botaoMais->setObjectName("ncMais");
+	botaoMais->setCursor(Qt::PointingHandCursor);
+	botaoMais->setToolTip(QString::fromUtf8("Mais opções"));
+	auto menu = new QMenu(botaoMais);
+	auto acaoSala = menu->addAction(QString::fromUtf8("Atualizar a sala agora"));
+	auto acaoDesvincular = menu->addAction(QString::fromUtf8("Desvincular este OBS"));
+	botaoMais->setMenu(menu);
+	topo->addWidget(botaoMais);
+	layout->addLayout(topo);
+
 	detalhe = new QLabel;
 	detalhe->setObjectName("ncDetalhe");
 	detalhe->setWordWrap(true);
@@ -264,66 +288,54 @@ NaveCastPainel::NaveCastPainel(QWidget *parent) : QFrame(parent)
 	botaoPrincipal->setObjectName("ncPrincipal");
 	botaoPrincipal->setCursor(Qt::PointingHandCursor);
 	layout->addWidget(botaoPrincipal);
+	botaoCancelar = new QPushButton(QString::fromUtf8("Cancelar"));
+	botaoCancelar->setObjectName("ncSecundario");
+	botaoCancelar->setCursor(Qt::PointingHandCursor);
+	layout->addWidget(botaoCancelar);
 
-	auto linha = new QHBoxLayout;
-	botaoPainel = new QPushButton(QString::fromUtf8("Abrir o estúdio"));
-	botaoPainel->setObjectName("ncSecundario");
-	botaoPainel->setCursor(Qt::PointingHandCursor);
-	botaoDesvincular = new QPushButton(QString::fromUtf8("Desvincular"));
-	botaoDesvincular->setObjectName("ncSecundario");
-	botaoDesvincular->setCursor(Qt::PointingHandCursor);
-	linha->addWidget(botaoPainel, 1);
-	linha->addWidget(botaoDesvincular, 1);
-	layout->addLayout(linha);
-
-	// assistente de configuração: refazer a análise (qualidade da live e da gravação) ou só as plataformas
+	// assistente de configuração: onde transmitir e a qualidade (refaz o teste do PC e da internet)
 	auto linhaAssistente = new QHBoxLayout;
-	botaoReanalisar = new QPushButton(QString::fromUtf8("Reanalisar"));
-	botaoReanalisar->setObjectName("ncSecundario");
-	botaoReanalisar->setCursor(Qt::PointingHandCursor);
-	botaoReanalisar->setToolTip(QString::fromUtf8("Testa o PC e a internet de novo e ajusta a qualidade da live e da gravação"));
+	linhaAssistente->setSpacing(8);
 	botaoPlataformas = new QPushButton(QString::fromUtf8("Plataformas"));
 	botaoPlataformas->setObjectName("ncSecundario");
 	botaoPlataformas->setCursor(Qt::PointingHandCursor);
-	botaoPlataformas->setToolTip(QString::fromUtf8("Passo a passo para configurar onde a live vai (YouTube, Twitch, Kick, Facebook…)"));
-	linhaAssistente->addWidget(botaoReanalisar, 1);
+	botaoPlataformas->setToolTip(QString::fromUtf8("Onde a live vai: YouTube, Twitch, Kick, Facebook…"));
+	botaoReanalisar = new QPushButton(QString::fromUtf8("Qualidade"));
+	botaoReanalisar->setObjectName("ncSecundario");
+	botaoReanalisar->setCursor(Qt::PointingHandCursor);
+	botaoReanalisar->setToolTip(QString::fromUtf8("Testa a internet e o PC de novo e ajusta a qualidade da live e da gravação"));
 	linhaAssistente->addWidget(botaoPlataformas, 1);
+	linhaAssistente->addWidget(botaoReanalisar, 1);
 	layout->addLayout(linhaAssistente);
 
-	// versão nova do NaveCast Studio
+	// versão nova do NaveCast Studio: uma linha com o link
+	faixaVersao = new QWidget;
+	auto lv = new QHBoxLayout(faixaVersao);
+	lv->setContentsMargins(0, 2, 0, 0);
 	avisoVersao = new QLabel;
-	avisoVersao->setObjectName("ncAviso");
-	avisoVersao->setWordWrap(true);
-	avisoVersao->setVisible(false);
-	layout->addWidget(avisoVersao);
-	botaoAtualizar = new QPushButton(QString::fromUtf8("Baixar a atualização"));
-	botaoAtualizar->setObjectName("ncPrincipal");
+	avisoVersao->setObjectName("ncVersao");
+	lv->addWidget(avisoVersao, 1);
+	auto botaoAtualizar = new QPushButton(QString::fromUtf8("Atualizar ↗"));
+	botaoAtualizar->setObjectName("ncLink");
 	botaoAtualizar->setCursor(Qt::PointingHandCursor);
-	botaoAtualizar->setVisible(false);
-	layout->addWidget(botaoAtualizar);
+	lv->addWidget(botaoAtualizar);
+	faixaVersao->setVisible(false);
+	layout->addWidget(faixaVersao);
 	setLayout(layout);
+
 	connect(botaoReanalisar, &QPushButton::clicked, [] { NaveAssistente::abrir(NaveAssistente::Reanalisar); });
 	connect(botaoPlataformas, &QPushButton::clicked, [] { NaveAssistente::abrir(NaveAssistente::Plataformas); });
 	connect(botaoAtualizar, &QPushButton::clicked, [this] { QDesktopServices::openUrl(QUrl(QString::fromStdString(servidor + "/baixar/navecast-studio"))); });
-
 	connect(botaoPrincipal, &QPushButton::clicked, [this] {
 		if (token.empty()) {
-			if (codigo.empty()) {
-				comecarVinculo();
-			} else {
-				// cancelar o vínculo em andamento
-				blog(LOG_INFO, "[NaveCast Studio] vínculo: cancelado no OBS");
-				codigo.clear();
-				segredo.clear();
-				conferirTimer.stop();
-				desenhar();
-			}
+			conectar();
 		} else {
-			atualizarSala();
+			QDesktopServices::openUrl(QUrl(QString::fromStdString(servidor + "/diretor")));
 		}
 	});
-	connect(botaoPainel, &QPushButton::clicked, [this] { QDesktopServices::openUrl(QUrl(QString::fromStdString(servidor + "/diretor"))); });
-	connect(botaoDesvincular, &QPushButton::clicked, [this] { desvincular(); });
+	connect(botaoCancelar, &QPushButton::clicked, [this] { cancelarVinculo(); });
+	connect(acaoSala, &QAction::triggered, [this] { atualizarSala(); });
+	connect(acaoDesvincular, &QAction::triggered, [this] { desvincular(); });
 
 	conferirTimer.setInterval(3000);
 	connect(&conferirTimer, &QTimer::timeout, [this] { conferirVinculo(); });
@@ -348,29 +360,47 @@ NaveCastPainel::~NaveCastPainel()
 
 void NaveCastPainel::desenhar()
 {
+	auto bolinha = [this](const char *texto, const char *cor, const char *fundo) {
+		estado->setText(QString::fromUtf8("● ") + QString::fromUtf8(texto));
+		estado->setStyleSheet(QString::fromUtf8("color: %1; background: %2;").arg(QString::fromUtf8(cor)).arg(QString::fromUtf8(fundo)));
+	};
+	const char *VERDE = "#1fffa9", *FUNDO_VERDE = "rgba(31,255,169,0.12)";
+	const char *AMARELO = "#ffcf6b", *FUNDO_AMARELO = "rgba(255,207,107,0.13)";
+	const char *CINZA = "#8fa39a", *FUNDO_CINZA = "rgba(143,163,154,0.12)";
+	botaoCancelar->setVisible(false);
+	botaoPrincipal->setEnabled(true);
 	if (!token.empty()) {
-		estado->setText(QString::fromUtf8("Vinculado ao estúdio"));
-		detalhe->setText(QString::fromUtf8("<b>%1</b><br>A fonte <b>Sala do podcast</b> fica sempre com o link certo.")
-					 .arg(QString::fromStdString(estudioNome).toHtmlEscaped()));
-		botaoPrincipal->setText(QString::fromUtf8("Atualizar a sala agora"));
-		botaoPainel->setVisible(true);
-		botaoDesvincular->setVisible(true);
+		QString nome = QString::fromStdString(estudioNome).toHtmlEscaped();
+		if (!ultimoErro.isEmpty()) {
+			bolinha("Atenção", AMARELO, FUNDO_AMARELO);
+			detalhe->setText(QString::fromUtf8("<b style='color:#ffffff'>%1</b><br>%2").arg(nome).arg(ultimoErro.toHtmlEscaped()));
+		} else {
+			bolinha("Conectado", VERDE, FUNDO_VERDE);
+			detalhe->setText(QString::fromUtf8("<b style='color:#ffffff;font-size:13px'>%1</b>").arg(nome));
+		}
+		botaoPrincipal->setText(QString::fromUtf8("Abrir o estúdio ↗"));
+		botaoMais->setVisible(true);
 	} else if (!codigo.empty()) {
-		estado->setText(QString::fromUtf8("Confirme no navegador"));
-		detalhe->setText(QString::fromUtf8("Código: <b style='color:#1fffa9;font-size:15px'>%1</b><br>Entre na sua conta na página que abriu e "
-						   "clique em <b>Vincular este OBS</b>.")
+		bolinha("Aguardando", AMARELO, FUNDO_AMARELO);
+		detalhe->setText(QString::fromUtf8("Confirme no navegador. Código "
+						   "<b style='color:#1fffa9;font-size:14px;letter-spacing:1px'>%1</b>")
 					 .arg(QString::fromStdString(codigo).toHtmlEscaped()));
-		botaoPrincipal->setText(QString::fromUtf8("Cancelar"));
-		botaoPainel->setVisible(false);
-		botaoDesvincular->setVisible(false);
+		botaoPrincipal->setText(QString::fromUtf8("Abrir o navegador de novo"));
+		botaoCancelar->setVisible(true);
+		botaoMais->setVisible(false);
 	} else {
-		estado->setText(QString::fromUtf8("OBS não vinculado"));
-		detalhe->setText(QString::fromUtf8("Vincule ao seu estúdio virtual: a fonte <b>Sala do podcast</b> é criada sozinha e o "
-						   "botão Iniciar live do painel passa a funcionar."));
-		botaoPrincipal->setText(QString::fromUtf8("Vincular ao meu estúdio"));
-		botaoPainel->setVisible(false);
-		botaoDesvincular->setVisible(false);
+		if (!ultimoErro.isEmpty()) {
+			bolinha("Sem conexão", AMARELO, FUNDO_AMARELO);
+			detalhe->setText(ultimoErro.toHtmlEscaped());
+			botaoPrincipal->setText(QString::fromUtf8("Tentar de novo"));
+		} else {
+			bolinha("Desconectado", CINZA, FUNDO_CINZA);
+			detalhe->setText(QString::fromUtf8("Conecte à sua conta para usar com o estúdio."));
+			botaoPrincipal->setText(QString::fromUtf8("Conectar minha conta"));
+		}
+		botaoMais->setVisible(false);
 	}
+	emit vinculoMudou();
 }
 
 // ---------------- vínculo ----------------
@@ -389,8 +419,35 @@ static bool caminhoSala(const std::string &c)
 	return re.match(QString::fromStdString(c)).hasMatch();
 }
 
+// conectar a conta (botão do painel ou do assistente): sem código, pede um; com código, reabre a página
+void NaveCastPainel::conectar()
+{
+	if (!token.empty()) {
+		return;
+	}
+	if (!codigo.empty() && !caminhoCodigo.empty()) {
+		QDesktopServices::openUrl(QUrl(QString::fromStdString(servidor + caminhoCodigo)));
+		return;
+	}
+	comecarVinculo();
+}
+
+void NaveCastPainel::cancelarVinculo()
+{
+	if (codigo.empty()) {
+		return;
+	}
+	blog(LOG_INFO, "[NaveCast Studio] vínculo: cancelado no OBS");
+	codigo.clear();
+	segredo.clear();
+	caminhoCodigo.clear();
+	conferirTimer.stop();
+	desenhar();
+}
+
 void NaveCastPainel::comecarVinculo()
 {
+	ultimoErro.clear();
 	obs_data_t *corpo = obs_data_create();
 	obs_data_set_string(corpo, "nomePc", QSysInfo::machineHostName().toUtf8().constData());
 	std::string json = obs_data_get_json(corpo);
@@ -400,19 +457,20 @@ void NaveCastPainel::comecarVinculo()
 		botaoPrincipal->setEnabled(true);
 		if (status != 200) {
 			blog(LOG_WARNING, "[NaveCast Studio] vínculo: o estúdio não respondeu ao pedido de código (HTTP %ld)", status);
-			estado->setText(QString::fromUtf8("Sem conexão com o estúdio"));
-			detalhe->setText(QString::fromUtf8("Confira a internet e tente de novo."));
+			ultimoErro = QString::fromUtf8("Confira a internet e tente de novo.");
+			desenhar();
 			return;
 		}
 		std::string caminho = obs_data_get_string(d, "caminho");
 		if (!caminhoVincular(caminho)) {
-			estado->setText(QString::fromUtf8("Resposta estranha do estúdio"));
-			detalhe->setText(QString::fromUtf8("Por segurança, o vínculo foi cancelado. Tente de novo mais tarde."));
+			ultimoErro = QString::fromUtf8("Por segurança, o vínculo foi cancelado. Tente mais tarde.");
 			blog(LOG_WARNING, "[NaveCast Studio] caminho de vínculo recusado");
+			desenhar();
 			return;
 		}
 		codigo = obs_data_get_string(d, "codigo");
 		segredo = obs_data_get_string(d, "segredo");
+		caminhoCodigo = caminho;
 		codigoExpira = QDateTime::currentMSecsSinceEpoch() + 10 * 60 * 1000;
 		blog(LOG_INFO, "[NaveCast Studio] vínculo: código %s criado, navegador aberto para confirmar", codigo.c_str());
 		QDesktopServices::openUrl(QUrl(QString::fromStdString(servidor + caminho)));
@@ -431,9 +489,10 @@ void NaveCastPainel::conferirVinculo()
 		blog(LOG_INFO, "[NaveCast Studio] vínculo: o código venceu sem ser confirmado no navegador");
 		codigo.clear();
 		segredo.clear();
+		caminhoCodigo.clear();
 		conferirTimer.stop();
+		ultimoErro = QString::fromUtf8("O código venceu. Clique para pedir outro.");
 		desenhar();
-		estado->setText(QString::fromUtf8("O código venceu"));
 		return;
 	}
 	obs_data_t *corpo = obs_data_create();
@@ -456,6 +515,8 @@ void NaveCastPainel::conferirVinculo()
 			}
 			codigo.clear();
 			segredo.clear();
+			caminhoCodigo.clear();
+			ultimoErro.clear();
 			conferirTimer.stop();
 			salvar();
 			desenhar();
@@ -466,9 +527,10 @@ void NaveCastPainel::conferirVinculo()
 			blog(LOG_INFO, "[NaveCast Studio] vínculo: o estúdio diz que o código venceu");
 			codigo.clear();
 			segredo.clear();
+			caminhoCodigo.clear();
 			conferirTimer.stop();
+			ultimoErro = QString::fromUtf8("O código venceu. Clique para pedir outro.");
 			desenhar();
-			estado->setText(QString::fromUtf8("O código venceu"));
 		}
 	});
 }
@@ -485,6 +547,7 @@ void NaveCastPainel::desvincular()
 	token.clear();
 	estudioNome.clear();
 	ultimoLink.clear();
+	ultimoErro.clear();
 	salaTimer.stop();
 	comandoTimer.stop();
 	salvar();
@@ -505,19 +568,23 @@ void NaveCastPainel::atualizarSala()
 			estudioNome.clear();
 			salaTimer.stop();
 			comandoTimer.stop();
+			ultimoErro = QString::fromUtf8("Este OBS foi desconectado da conta.");
 			salvar();
 			desenhar();
-			estado->setText(QString::fromUtf8("O OBS foi desvinculado"));
 			return;
 		}
 		if (status == 403) {
-			estado->setText(QString::fromUtf8("Estúdio pausado"));
-			detalhe->setText(QString::fromUtf8(obs_data_get_string(d, "erro")).toHtmlEscaped());
+			ultimoErro = QString::fromUtf8(obs_data_get_string(d, "erro"));
+			if (ultimoErro.isEmpty()) {
+				ultimoErro = QString::fromUtf8("Estúdio pausado.");
+			}
+			desenhar();
 			return;
 		}
 		if (status != 200) {
 			return; // sem internet agora: tenta de novo daqui a pouco
 		}
+		ultimoErro.clear();
 		obs_data_t *est = obs_data_get_obj(d, "estudio");
 		if (est) {
 			estudioNome = obs_data_get_string(est, "nome");
@@ -720,11 +787,9 @@ void NaveCastPainel::conferirVersao()
 		}
 		std::string v = obs_data_get_string(d, "versao");
 		if (numeroVersao(v) > numeroVersao(PROJECT_VERSION)) {
-			avisoVersao->setText(QString::fromUtf8("Nova versão do NaveCast Studio: %1 (você tem a %2).")
-						     .arg(QString::fromStdString(v).toHtmlEscaped())
-						     .arg(QString::fromUtf8(PROJECT_VERSION)));
-			avisoVersao->setVisible(true);
-			botaoAtualizar->setVisible(true);
+			avisoVersao->setText(QString::fromUtf8("Versão %1 disponível").arg(QString::fromStdString(v).toHtmlEscaped()));
+			avisoVersao->setToolTip(QString::fromUtf8("Você tem a %1.").arg(QString::fromUtf8(PROJECT_VERSION)));
+			faixaVersao->setVisible(true);
 			blog(LOG_INFO, "[NaveCast Studio] versão nova disponível: %s", v.c_str());
 		}
 	});

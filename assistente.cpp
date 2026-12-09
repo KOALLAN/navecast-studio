@@ -82,8 +82,8 @@ struct PlataformaDef {
 	const char *servidor;    // servidor padrão (para saída extra ou servidor próprio)
 	const char *paginaChave; // onde a pessoa pega a chave
 	const char *paginaLive;  // onde muda título, descrição e vê o chat
-	const char *comoChave;   // o passo a passo da chave
-	bool login;              // dá para conectar a conta dentro do OBS (YouTube, Twitch)
+	const char *comoChave;   // onde fica a chave (o caminho, curto)
+	bool login;              // (não usado: desde a 1.4.0 todas as plataformas vão pela chave de transmissão)
 	bool pedeServidor;       // a pessoa precisa copiar o servidor também
 	// a taxa ideal de vídeo (kbps) em cada qualidade, pelo que a própria plataforma indica:
 	//   YouTube: recomenda até 17.000/14.000/8.000/8.000 (mínimo 6.000/5.000/3.000/3.000); usamos até 12.000
@@ -96,31 +96,25 @@ struct PlataformaDef {
 static const PlataformaDef PLATAFORMAS[] = {
 	{"youtube", "YouTube", ":/aitum/media/youtube.png", "YouTube - RTMPS", "rtmps://a.rtmps.youtube.com:443/live2",
 	 "https://studio.youtube.com/channel/UC/livestreaming/stream", "https://studio.youtube.com/channel/UC/livestreaming",
-	 "YouTube Studio › <b>Criar › Transmitir ao vivo</b> › copie a <b>Chave de transmissão</b>.",
-	 true, false, {12000, 10000, 7500, 6000}, "ideal do YouTube"},
+	 "YouTube Studio › Criar › Transmitir ao vivo",
+	 false, false, {12000, 10000, 7500, 6000}, "ideal do YouTube"},
 	{"twitch", "Twitch", ":/aitum/media/twitch.png", "Twitch", "rtmp://live.twitch.tv/app", "https://dashboard.twitch.tv/settings/stream",
 	 "https://dashboard.twitch.tv/stream-manager",
-	 "Painel da Twitch › <b>Configurações › Transmissão</b> › copie a <b>Chave principal</b>.", true, false,
+	 "Configurações › Transmissão › Chave principal", false, false,
 	 {6000, 4500, 4500, 4000}, "máximo da Twitch"},
 	{"kick", "Kick", ":/aitum/media/kick.png", nullptr, "rtmps://fa723fc1b171.global-contribute.live-video.net/app",
 	 "https://kick.com/dashboard/settings/stream", "https://kick.com/dashboard/stream",
-	 "Painel da Kick › <b>Configurações › Stream</b> › copie a <b>URL</b> e a <b>Chave</b>.", false, true,
+	 "Configurações › Stream (URL e chave)", false, true,
 	 {8000, 6000, 5000, 4000}, "máximo da Kick"},
 	{"facebook", "Facebook", ":/aitum/media/facebook.png", "Facebook Live", "rtmps://rtmp-api.facebook.com:443/rtmp/",
 	 "https://www.facebook.com/live/producer", "https://www.facebook.com/live/producer",
-	 "<b>Live Producer</b> › <b>Software de transmissão</b> › copie a <b>Chave</b>.", false,
+	 "Live Producer › Software de transmissão", false,
 	 false, {9000, 6000, 6000, 4000}, "máximo do Facebook"},
 	{"rtmp", "Outra (RTMP)", ":/aitum/media/unknown.png", nullptr, "", "", "",
-	 "Na plataforma, copie o <b>servidor</b> (rtmp://…) e a <b>chave</b>.", false,
+	 "Na plataforma: o servidor e a chave", false,
 	 true, {8000, 6000, 5000, 4000}, "taxa padrão"},
 };
 static const int N_PLATAFORMAS = 5;
-
-// "a conta do YouTube", "a conta da Twitch"
-static QString doDa(const PlataformaDef &d)
-{
-	return QString::fromUtf8(strcmp(d.id, "twitch") == 0 || strcmp(d.id, "kick") == 0 ? "da" : "do");
-}
 
 static int idealDe(const PlataformaDef &d, int q)
 {
@@ -187,6 +181,12 @@ QDialog#naveAssistente { background: #070b09; }
 #naveAssistente QFrame#aChip { background: #0f1613; border: 1px solid #1f2b26; border-radius: 14px; }
 #naveAssistente #aChipValor { font-size: 21px; font-weight: 900; color: #ffffff; }
 #naveAssistente #aChipRotulo { font-size: 11px; font-weight: bold; color: #8fa39a; }
+#naveAssistente #aCodigo { background: #0f1613; border: 1px dashed #1fffa9; color: #1fffa9; font-size: 24px; font-weight: 900;
+	letter-spacing: 3px; border-radius: 12px; padding: 8px 22px; }
+#naveAssistente #aPasso { background: rgba(31,255,169,0.14); color: #1fffa9; border-radius: 13px; font-size: 13px; font-weight: 900;
+	min-width: 26px; max-width: 26px; min-height: 26px; max-height: 26px; }
+#naveAssistente #aPassoTitulo { font-size: 15px; font-weight: 800; color: #ffffff; }
+#naveAssistente #aContador { color: #8fa39a; font-size: 13px; font-weight: bold; }
 )";
 
 static QString t(const char *s)
@@ -209,24 +209,6 @@ static QPushButton *botao(const QString &texto, const char *id)
 	b->setObjectName(id);
 	b->setCursor(Qt::PointingHandCursor);
 	b->setAutoDefault(false);
-	return b;
-}
-
-// um cartão clicável com título e uma descrição (que quebra linha): as opções "conta" ou "chave"
-static QPushButton *opcao(const QString &titulo, const QString &descricao)
-{
-	auto b = botao("", "aOpcao");
-	b->setCheckable(true);
-	auto v = new QVBoxLayout(b);
-	v->setContentsMargins(16, 11, 16, 11);
-	v->setSpacing(3);
-	auto t1 = rotulo(titulo, "aTexto");
-	auto t2 = rotulo(descricao, "aDica");
-	t1->setAttribute(Qt::WA_TransparentForMouseEvents);
-	t2->setAttribute(Qt::WA_TransparentForMouseEvents);
-	v->addWidget(t1);
-	v->addWidget(t2);
-	b->setMinimumHeight(74);
 	return b;
 }
 
@@ -373,7 +355,7 @@ void NaveAssistente::carregarSalvo()
 			e.def = def;
 			e.nome = obs_data_get_string(p, "nome");
 			e.principal = obs_data_get_bool(p, "principal");
-			e.login = obs_data_get_bool(p, "login");
+			e.login = false; // a 1.3 deixava entrar com a conta; agora é sempre a chave
 			e.ativa = !obs_data_has_user_value(p, "ativa") || obs_data_get_bool(p, "ativa");
 			completarChave(e);
 			escolhas.push_back(e);
@@ -581,6 +563,11 @@ NaveAssistente::NaveAssistente(Modo m, QWidget *parent) : QDialog(parent), modo(
 	raiz->addWidget(paginas, 1);
 	connect(paginas, &QStackedWidget::currentChanged, this, [this](int) { atualizarEtapa(); });
 	atualizarEtapa();
+	// a conta NaveCast: o assistente acompanha o vínculo feito no painel (ou por ele mesmo)
+	if (NaveCastPainel *painel = NaveCastPainel::atual()) {
+		connect(painel, &NaveCastPainel::vinculoMudou, this, [this] { atualizarConta(); });
+	}
+	atualizarConta();
 
 	if (modo == Reanalisar) {
 		setWindowTitle(t("Reanalisar a qualidade — NaveCast Studio"));
@@ -636,8 +623,9 @@ void NaveAssistente::atualizarEtapa()
 		etapas = {{{P_ESCOLHA, P_PLATAFORMA}, "PLATAFORMAS"}, {{P_VELOCIDADE}, "INTERNET"}, {{P_ANALISE}, "SEU PC"},
 			  {{P_RESULTADO}, "QUALIDADE"}, {{P_ORIENTACOES}, "PRONTO"}};
 	} else {
-		etapas = {{{P_ESCOLHA, P_PLATAFORMA}, "PLATAFORMAS"}, {{P_VELOCIDADE}, "INTERNET"}, {{P_ANALISE}, "SEU PC"},
-			  {{P_RESULTADO}, "QUALIDADE"}, {{P_GRAVACAO}, "GRAVAÇÕES"}, {{P_ORIENTACOES}, "PRONTO"}};
+		etapas = {{{P_BOAS}, "CONTA"},           {{P_ESCOLHA, P_PLATAFORMA}, "PLATAFORMAS"}, {{P_VELOCIDADE}, "INTERNET"},
+			  {{P_ANALISE}, "SEU PC"},       {{P_RESULTADO}, "QUALIDADE"},                {{P_GRAVACAO}, "GRAVAÇÕES"},
+			  {{P_ORIENTACOES}, "PRONTO"}};
 	}
 	int atual = paginas ? paginas->currentIndex() : P_BOAS;
 	for (size_t k = 0; k < etapas.size(); k++) {
@@ -679,7 +667,9 @@ void NaveAssistente::closeEvent(QCloseEvent *e)
 	e->accept();
 }
 
-// ---------------- 1. boas-vindas ----------------
+// ---------------- 1. conta NaveCast (o primeiro passo) ----------------
+// Conecta este OBS à conta NaveCast pelo navegador (o mesmo vínculo do painel NaveCast Studio). Depois de
+// conectar, segue sozinho para as plataformas. Dá para pular.
 
 QWidget *NaveAssistente::paginaBoasVindas()
 {
@@ -690,16 +680,16 @@ QWidget *NaveAssistente::paginaBoasVindas()
 	auto anim = new CarregadorNave;
 	anim->setPronto(true);
 	l->addWidget(anim, 0, Qt::AlignHCenter);
-	l->addWidget(rotulo(t("Live e gravação"), "aSelo", false), 0, Qt::AlignHCenter);
 	auto tit = rotulo(t("Vamos deixar a sua live pronta"), "aTitulo");
 	tit->setAlignment(Qt::AlignCenter);
 	l->addWidget(tit);
-	auto sub = rotulo(t("Você escolhe onde transmitir. A gente testa a internet e o PC e deixa o OBS configurado."), "aSub");
-	sub->setAlignment(Qt::AlignCenter);
-	l->addWidget(sub);
-	auto dica = rotulo(t("Leva uns 3 minutos. No teste do PC, a tela do OBS mostra um chuvisco: é normal."), "aDica");
-	dica->setAlignment(Qt::AlignCenter);
-	l->addWidget(dica);
+	contaTexto = rotulo("", "aSub");
+	contaTexto->setAlignment(Qt::AlignCenter);
+	l->addWidget(contaTexto);
+	contaCodigo = rotulo("", "aCodigo", false);
+	contaCodigo->setAlignment(Qt::AlignCenter);
+	contaCodigo->setVisible(false);
+	l->addWidget(contaCodigo, 0, Qt::AlignHCenter);
 	avisoAtivo = rotulo(t("Pare a live e a gravação antes de começar."), "aAlerta");
 	avisoAtivo->setAlignment(Qt::AlignCenter);
 	avisoAtivo->setVisible(false);
@@ -707,32 +697,96 @@ QWidget *NaveAssistente::paginaBoasVindas()
 	l->addSpacing(6);
 	auto linha = new QHBoxLayout;
 	linha->addStretch(1);
-	auto depois = botao(t("Agora não"), "aSecundario");
-	botaoComecar = botao(t("Vamos lá!"), "aPrincipal");
-	linha->addWidget(depois);
-	linha->addSpacing(8);
+	botaoComecar = botao("", "aPrincipal");
 	linha->addWidget(botaoComecar);
 	linha->addStretch(1);
 	l->addLayout(linha);
+	auto linha2 = new QHBoxLayout;
+	linha2->addStretch(1);
+	contaPular = botao("", "aLink");
+	linha2->addWidget(contaPular);
+	linha2->addStretch(1);
+	l->addLayout(linha2);
 	l->addStretch(1);
-	connect(depois, &QPushButton::clicked, this, [this] { close(); });
 	connect(botaoComecar, &QPushButton::clicked, this, [this] {
+		NaveCastPainel *p = NaveCastPainel::atual();
 		if (modo == Reanalisar) {
 			comecarAnalise(true, true);
-		} else {
+		} else if (!p || p->vinculado()) {
 			irPara(paginas, P_ESCOLHA);
+		} else {
+			p->conectar();
+		}
+	});
+	connect(contaPular, &QPushButton::clicked, this, [this] {
+		NaveCastPainel *p = NaveCastPainel::atual();
+		if (p && p->aguardando()) {
+			p->cancelarVinculo();
+		} else if (modo == Reanalisar || !p || p->vinculado()) {
+			close();
+		} else {
+			irPara(paginas, P_ESCOLHA); // pular a conta por agora
 		}
 	});
 	auto conferir = new QTimer(w);
 	auto atualizar = [this] {
 		bool ativo = obs_frontend_streaming_active() || obs_frontend_recording_active();
-		avisoAtivo->setVisible(ativo);
-		botaoComecar->setEnabled(!ativo);
+		avisoAtivo->setVisible(ativo && modo == Reanalisar);
+		botaoComecar->setEnabled(!(ativo && modo == Reanalisar));
 	};
 	connect(conferir, &QTimer::timeout, this, atualizar);
 	conferir->start(700);
 	QTimer::singleShot(0, this, atualizar);
 	return w;
+}
+
+// o texto e os botões da conta, conforme o vínculo (chamado também quando o painel avisa que mudou)
+void NaveAssistente::atualizarConta()
+{
+	if (!contaTexto) {
+		return;
+	}
+	NaveCastPainel *p = NaveCastPainel::atual();
+	contaCodigo->setVisible(false);
+	contaTexto->setStyleSheet("");
+	if (modo == Reanalisar) {
+		contaTexto->setText(t("Testa a internet e o PC de novo e ajusta a qualidade."));
+		botaoComecar->setText(t("Começar"));
+		contaPular->setText(t("Agora não"));
+	} else if (!p) {
+		contaTexto->setText(t("Escolha onde transmitir. A gente testa a internet e o PC."));
+		botaoComecar->setText(t("Começar"));
+		contaPular->setText(t("Agora não"));
+	} else if (p->vinculado()) {
+		contaTexto->setText(t("✓ Conectado a <b>%1</b>").arg(p->nomeEstudio().toHtmlEscaped()));
+		contaTexto->setStyleSheet("color: #1fffa9;");
+		botaoComecar->setText(t("Começar"));
+		contaPular->setText(t("Agora não"));
+		if (contaEsperando && paginas && paginas->currentIndex() == P_BOAS) {
+			// acabou de conectar no navegador: segue sozinho para as plataformas
+			QTimer::singleShot(1200, this, [this] {
+				if (paginas->currentIndex() == P_BOAS) {
+					irPara(paginas, P_ESCOLHA);
+				}
+			});
+		}
+	} else if (p->aguardando()) {
+		contaTexto->setText(t("Confirme no navegador que abriu."));
+		contaCodigo->setText(p->codigoVinculo().toHtmlEscaped());
+		contaCodigo->setVisible(true);
+		botaoComecar->setText(t("Abrir o navegador de novo"));
+		contaPular->setText(t("Cancelar"));
+	} else if (!p->erroVinculo().isEmpty()) {
+		contaTexto->setText(p->erroVinculo().toHtmlEscaped());
+		contaTexto->setStyleSheet("color: #ffcf6b;");
+		botaoComecar->setText(t("Tentar de novo"));
+		contaPular->setText(t("Pular por agora"));
+	} else {
+		contaTexto->setText(t("Primeiro, conecte este OBS à sua conta NaveCast."));
+		botaoComecar->setText(t("Conectar minha conta"));
+		contaPular->setText(t("Pular por agora"));
+	}
+	contaEsperando = p && p->aguardando();
 }
 
 // ---------------- 2. escolher as plataformas ----------------
@@ -743,7 +797,7 @@ QWidget *NaveAssistente::paginaEscolha()
 	auto l = new QVBoxLayout(w);
 	l->setSpacing(10);
 	l->addWidget(rotulo(t("Onde você vai transmitir?"), "aTitulo"));
-	l->addWidget(rotulo(t("Clique nas plataformas. A <b>primeira</b> é a principal."), "aSub"));
+	l->addWidget(rotulo(t("Clique nas plataformas. A primeira é a principal."), "aSub"));
 	l->addSpacing(6);
 	auto grade = new QGridLayout;
 	grade->setHorizontalSpacing(14);
@@ -848,9 +902,7 @@ QWidget *NaveAssistente::paginaPlataforma()
 {
 	auto w = new QWidget;
 	auto l = new QVBoxLayout(w);
-	l->setSpacing(10);
-	platContador = rotulo("", "aSelo", false);
-	l->addWidget(platContador, 0, Qt::AlignLeft);
+	l->setSpacing(14);
 	auto cab = new QHBoxLayout;
 	cab->setSpacing(12);
 	platLogo = new QLabel;
@@ -858,6 +910,8 @@ QWidget *NaveAssistente::paginaPlataforma()
 	cab->addWidget(platLogo, 0, Qt::AlignVCenter);
 	platTitulo = rotulo("", "aTitulo");
 	cab->addWidget(platTitulo, 1, Qt::AlignVCenter);
+	platContador = rotulo("", "aContador", false);
+	cab->addWidget(platContador, 0, Qt::AlignVCenter);
 	l->addLayout(cab);
 	auto rolagem = new QScrollArea;
 	rolagem->setWidgetResizable(true);
@@ -926,22 +980,6 @@ void NaveAssistente::comecarPlataformas()
 	irPara(paginas, P_PLATAFORMA);
 }
 
-// conectou a conta no OBS? (Configurações > Transmissão > Conectar conta grava o tipo em [Auth])
-// O OBS grava o tipo do YouTube como "YouTube - RTMP" mesmo com o serviço "YouTube - RTMPS" (as três
-// variantes do YouTube usam o mesmo login): compara pelo nome da plataforma, não pelo serviço exato.
-static bool contaConectada(const PlataformaDef &d)
-{
-	config_t *c = obs_frontend_get_profile_config();
-	const char *tipo = c ? config_get_string(c, "Auth", "Type") : nullptr;
-	if (!tipo || !*tipo || !d.servicoObs) {
-		return false;
-	}
-	if (strcmp(tipo, d.servicoObs) == 0) {
-		return true;
-	}
-	return strcmp(d.id, "youtube") == 0 && strncmp(tipo, "YouTube", 7) == 0;
-}
-
 // a plataforma principal vai para Configurações > Transmissão do OBS
 static void definirServicoPrincipal(const PlataformaDef &d, const std::string &servidor, const std::string &chave)
 {
@@ -964,6 +1002,37 @@ static void definirServicoPrincipal(const PlataformaDef &d, const std::string &s
 	obs_data_release(s);
 }
 
+// Uma conta conectada no OBS (YouTube/Twitch, da 1.3) passaria na frente da chave: com a principal pela
+// chave, a conta sai do perfil (vale quando o assistente recarrega o perfil, no fim).
+static void esquecerContaDoObs()
+{
+	config_t *c = obs_frontend_get_profile_config();
+	const char *tipo = c ? config_get_string(c, "Auth", "Type") : nullptr;
+	if (tipo && *tipo) {
+		blog(LOG_INFO, "[NaveCast Studio] assistente: principal pela chave; a conta %s sai do perfil do OBS", tipo);
+		config_remove_value(c, "Auth", "Type");
+		config_save_safe(c, "tmp", nullptr);
+	}
+}
+
+// um passo numerado (1, 2) com o título e, embaixo, uma dica curta
+static QHBoxLayout *linhaPasso(int n, const QString &titulo, const QString &dica)
+{
+	auto h = new QHBoxLayout;
+	h->setSpacing(12);
+	auto num = rotulo(QString::number(n), "aPasso", false);
+	num->setAlignment(Qt::AlignCenter);
+	h->addWidget(num, 0, Qt::AlignTop);
+	auto v = new QVBoxLayout;
+	v->setSpacing(1);
+	v->addWidget(rotulo(titulo, "aPassoTitulo", false));
+	if (!dica.isEmpty()) {
+		v->addWidget(rotulo(dica, "aDica"));
+	}
+	h->addLayout(v, 1);
+	return h;
+}
+
 void NaveAssistente::mostrarPlataforma(int i)
 {
 	platAtual = i;
@@ -971,52 +1040,51 @@ void NaveAssistente::mostrarPlataforma(int i)
 	const PlataformaDef &d = PLATAFORMAS[e.def];
 	limpar(platCorpo);
 	campoNome = campoServidor = campoChave = nullptr;
-	platEstado = nullptr;
-	platLoginEscolhido = e.login;
 	completarChave(e);
-	platContador->setText(t("Plataforma %1 de %2").arg(i + 1).arg(escolhas.size()));
-	platTitulo->setText(e.principal ? t("%1 <span style='color:#1fffa9'>· principal</span>").arg(t(d.nome)) : t(d.nome));
+	platContador->setText(escolhas.size() > 1 ? t("%1 de %2").arg(i + 1).arg(escolhas.size()) : QString());
+	platTitulo->setText(e.principal ? t("%1 <span style='color:#1fffa9;font-size:15px'>· principal</span>").arg(t(d.nome)) : t(d.nome));
 	platLogo->setPixmap(logoPlataforma(d, 42));
-	if (e.principal) {
-		platCorpo->addWidget(rotulo(t("A principal fica dentro do OBS."), "aSub"));
-	} else {
-		platCorpo->addWidget(rotulo(t("Recebe a mesma live, ao mesmo tempo."), "aSub"));
-	}
+	bool kick = strcmp(d.id, "kick") == 0;
 
-	// o formulário da chave (e do servidor, quando a plataforma pede)
-	auto formChave = new QWidget;
-	auto fl = new QVBoxLayout(formChave);
-	fl->setContentsMargins(0, 0, 0, 0);
-	fl->setSpacing(8);
 	auto cartao = new QFrame;
 	cartao->setObjectName("aCartao");
 	auto cl = new QVBoxLayout(cartao);
-	cl->setContentsMargins(18, 14, 18, 14);
-	cl->setSpacing(8);
-	cl->addWidget(rotulo(t("<b>Onde pegar:</b> ") + t(d.comoChave), "aTexto"));
+	cl->setContentsMargins(20, 18, 20, 20);
+	cl->setSpacing(16);
+	// 1. copiar a chave na plataforma
+	auto passo1 = linhaPasso(1, kick ? t("Copie a URL e a chave") : t("Copie a chave de transmissão"), t(d.comoChave));
 	if (d.paginaChave && *d.paginaChave) {
-		auto abrirPg = botao(t("Abrir a página da chave ↗"), "aSecundario");
+		auto abrirPg = botao(t("Abrir ↗"), "aSecundario");
 		const char *url = d.paginaChave;
 		connect(abrirPg, &QPushButton::clicked, this, [url] { abrirUrl(url); });
-		cl->addWidget(abrirPg, 0, Qt::AlignLeft);
+		passo1->addWidget(abrirPg, 0, Qt::AlignVCenter);
 	}
-	fl->addWidget(cartao);
+	cl->addLayout(passo1);
+	auto sep = new QFrame;
+	sep->setFixedHeight(1);
+	sep->setStyleSheet("background: #1f2b26;");
+	cl->addWidget(sep);
+	// 2. colar aqui
+	cl->addLayout(linhaPasso(2, t("Cole aqui"), QString()));
+	auto campos = new QVBoxLayout;
+	campos->setContentsMargins(38, 0, 0, 0);
+	campos->setSpacing(8);
 	if (strcmp(d.id, "rtmp") == 0) {
 		campoNome = new QLineEdit(QString::fromStdString(e.nome));
-		campoNome->setPlaceholderText(t("Nome da plataforma (ex.: Instagram, LinkedIn…)"));
-		fl->addWidget(campoNome);
+		campoNome->setPlaceholderText(t("Nome (ex.: Instagram, LinkedIn)"));
+		campos->addWidget(campoNome);
 	}
 	if (d.pedeServidor) {
-		fl->addWidget(rotulo(strcmp(d.id, "kick") == 0 ? t("<b>URL do stream</b> (servidor)") : t("<b>Servidor</b>"), "aTexto"));
 		campoServidor = new QLineEdit(QString::fromStdString(e.servidor.empty() ? d.servidor : e.servidor));
-		campoServidor->setPlaceholderText(t("Servidor (rtmp://… ou rtmps://…)"));
-		fl->addWidget(campoServidor);
+		campoServidor->setPlaceholderText(kick ? t("URL do stream (rtmps://…)") : t("Servidor (rtmp://… ou rtmps://…)"));
+		campos->addWidget(campoServidor);
 	}
-	fl->addWidget(rotulo(strcmp(d.id, "kick") == 0 ? t("<b>Chave do stream</b>") : t("<b>Chave de transmissão</b>"), "aTexto"));
 	campoChave = new QLineEdit(QString::fromStdString(e.chave));
 	campoChave->setEchoMode(QLineEdit::Password);
-	campoChave->setPlaceholderText(t("Cole aqui a chave de transmissão"));
+	campoChave->setPlaceholderText(t("Chave de transmissão"));
+	campoChave->setToolTip(t("A chave é secreta, como uma senha."));
 	auto linhaChave = new QHBoxLayout;
+	linhaChave->setSpacing(8);
 	linhaChave->addWidget(campoChave, 1);
 	auto ver = botao(t("Mostrar"), "aSecundario");
 	auto campo = campoChave;
@@ -1026,95 +1094,44 @@ void NaveAssistente::mostrarPlataforma(int i)
 		ver->setText(oculto ? t("Ocultar") : t("Mostrar"));
 	});
 	linhaChave->addWidget(ver);
-	fl->addLayout(linhaChave);
-	fl->addWidget(rotulo(t("🔒 A chave é secreta, como uma senha."), "aDica"));
-
-	if (e.principal && d.login) {
-		// YouTube ou Twitch como principal: conectar a conta (recomendado) ou colar a chave
-		auto opLogin = opcao(t("🔑  <b>Entrar com a conta %1 %2</b> (recomendado)").arg(doDa(d)).arg(t(d.nome)),
-				     t("Abre o login. Depois, o chat aparece dentro do OBS."));
-		auto opChave = opcao(t("⌨  <b>Colar a chave</b>"), t("Copie a chave no site e cole aqui."));
-		platCorpo->addWidget(opLogin);
-		platCorpo->addWidget(opChave);
-		platEstado = rotulo("", "aResultado");
-		platCorpo->addWidget(platEstado);
-		platCorpo->addWidget(formChave);
-		auto marcar = [this, opLogin, opChave, formChave](bool login) {
-			platLoginEscolhido = login;
-			opLogin->setChecked(login);
-			opChave->setChecked(!login);
-			formChave->setVisible(!login);
-		};
-		connect(opChave, &QPushButton::clicked, this, [marcar] { marcar(false); });
-		const PlataformaDef *dp = &d;
-		connect(opLogin, &QPushButton::clicked, this, [this, marcar, dp] {
-			marcar(true);
-			definirServicoPrincipal(*dp, "", "");
-			platEstado->setText(t("Abrindo o login %1 %2…").arg(doDa(*dp)).arg(t(dp->nome)));
-			platEstado->setStyleSheet("");
-			QPointer<NaveAssistente> eu = this;
-			// abre direto a janela de login do OBS (sem a janela de Configurações) e volta quando ela fecha
-			visual::conectarConta(dp->servicoObs, [eu, dp](bool conectou) {
-				if (!eu) {
-					return;
-				}
-				bool ok = conectou || contaConectada(*dp);
-				eu->platEstado->setText(ok ? t("✓ Conta conectada! O chat vai aparecer no OBS.")
-							   : t("Login não concluído. Clique de novo ou cole a chave."));
-				eu->platEstado->setStyleSheet(ok ? "" : "color: #ffcf6b;");
-			});
-		});
-		bool jaConectada = contaConectada(d);
-		if (e.login || (jaConectada && e.chave.empty())) {
-			marcar(true);
-			if (jaConectada) {
-				platEstado->setText(t("✓ Conta %1 %2 conectada no OBS.").arg(doDa(d)).arg(t(d.nome)));
-			}
-		} else {
-			marcar(false);
-		}
-	} else {
-		platCorpo->addWidget(formChave);
-	}
-	platAvancar->setText(i + 1 < (int)escolhas.size() ? t("Avançar") : t("Avançar para a análise"));
+	campos->addLayout(linhaChave);
+	cl->addLayout(campos);
+	platCorpo->addWidget(cartao);
+	platAvancar->setText(t("Avançar"));
+	QTimer::singleShot(0, campoChave, [campo] { campo->setFocus(); });
 }
 
 bool NaveAssistente::guardarPlataforma()
 {
 	Escolha &e = escolhas[platAtual];
 	const PlataformaDef &d = PLATAFORMAS[e.def];
-	e.login = e.principal && d.login && platLoginEscolhido;
-	if (!e.login) {
-		QString chave = campoChave ? campoChave->text().trimmed() : QString();
-		QString serv = campoServidor ? campoServidor->text().trimmed() : QString();
-		if (campoNome && campoNome->text().trimmed().isEmpty()) {
-			campoNome->setFocus();
-			campoNome->setPlaceholderText(t("Escreva o nome da plataforma"));
-			return false;
-		}
-		if (campoServidor && !serv.startsWith("rtmp://") && !serv.startsWith("rtmps://")) {
-			campoServidor->setFocus();
-			campoServidor->selectAll();
-			return false;
-		}
-		if (chave.isEmpty()) {
-			campoChave->setFocus();
-			campoChave->setPlaceholderText(t("Cole a chave aqui para continuar"));
-			return false;
-		}
-		e.chave = chave.toStdString();
-		e.servidor = serv.toStdString();
-		if (campoNome) {
-			e.nome = campoNome->text().trimmed().toStdString();
-		}
+	e.login = false;
+	QString chave = campoChave ? campoChave->text().trimmed() : QString();
+	QString serv = campoServidor ? campoServidor->text().trimmed() : QString();
+	if (campoNome && campoNome->text().trimmed().isEmpty()) {
+		campoNome->setFocus();
+		campoNome->setPlaceholderText(t("Escreva o nome da plataforma"));
+		return false;
+	}
+	if (campoServidor && !serv.startsWith("rtmp://") && !serv.startsWith("rtmps://")) {
+		campoServidor->setFocus();
+		campoServidor->selectAll();
+		return false;
+	}
+	if (chave.isEmpty()) {
+		campoChave->setFocus();
+		campoChave->setPlaceholderText(t("Cole a chave para continuar"));
+		return false;
+	}
+	e.chave = chave.toStdString();
+	e.servidor = serv.toStdString();
+	if (campoNome) {
+		e.nome = campoNome->text().trimmed().toStdString();
 	}
 	if (e.principal) {
-		if (e.login) {
-			definirServicoPrincipal(d, "", "");
-		} else {
-			definirServicoPrincipal(d, d.pedeServidor ? e.servidor : "", e.chave);
-		}
-		blog(LOG_INFO, "[NaveCast Studio] assistente: plataforma principal %s (%s)", d.id, e.login ? "conta" : "chave");
+		esquecerContaDoObs();
+		definirServicoPrincipal(d, d.pedeServidor ? e.servidor : "", e.chave);
+		blog(LOG_INFO, "[NaveCast Studio] assistente: plataforma principal %s (chave)", d.id);
 	}
 	return true;
 }
@@ -3017,141 +3034,71 @@ QWidget *NaveAssistente::paginaOrientacoes()
 	return w;
 }
 
-// abre o "Gerenciar transmissão" do OBS (YouTube com a conta conectada)
-static bool abrirGerenciarTransmissao()
-{
-	auto janela = static_cast<QMainWindow *>(obs_frontend_get_main_window());
-	auto b = janela ? janela->findChild<QPushButton *>(QStringLiteral("broadcastButton")) : nullptr;
-	if (b && b->isVisible() && b->isEnabled()) {
-		b->click();
-		return true;
-	}
-	return false;
-}
-
+// Uma tela só no fim: "Tudo pronto!" e, para cada plataforma, onde mudar o título e ver o chat.
 void NaveAssistente::montarOrientacoes()
 {
 	orientIdx = 0;
 	orientTotal = 1;
-	for (auto &e : escolhas) {
-		orientTotal += e.ativa ? 1 : 0;
-	}
 	mostrarOrientacao(0);
 }
 
-void NaveAssistente::mostrarOrientacao(int i)
+void NaveAssistente::mostrarOrientacao(int)
 {
-	orientIdx = std::max(0, std::min(orientTotal - 1, i));
 	limpar(listaOrientacoes);
-	orientVoltar->setVisible(orientIdx > 0);
-	bool ultima = orientIdx == orientTotal - 1;
-	orientProximo->setText(ultima ? t("Concluir ✓") : t("Próximo"));
-	orientContador->setText(ultima ? t("Tudo pronto") : t("Plataforma %1 de %2").arg(orientIdx + 1).arg(orientTotal - 1));
+	orientVoltar->setVisible(false);
+	orientContador->setVisible(false);
+	orientProximo->setText(t("Concluir ✓"));
 	listaOrientacoes->addStretch(1);
-	if (ultima) {
-		auto anim = new CarregadorNave;
-		anim->setPronto(true);
-		listaOrientacoes->addWidget(anim, 0, Qt::AlignHCenter);
-		auto tit = rotulo(t("Tudo pronto!"), "aTitulo");
-		tit->setAlignment(Qt::AlignCenter);
-		listaOrientacoes->addWidget(tit);
-		auto txt = rotulo(t("Para começar, clique em <b>Iniciar live</b> no estúdio (ou em <b>Iniciar transmissão</b> no OBS)."), "aSub");
-		txt->setAlignment(Qt::AlignCenter);
-		listaOrientacoes->addWidget(txt);
-		auto cartao = new QFrame;
-		cartao->setObjectName("aCartao");
-		auto cl = new QVBoxLayout(cartao);
-		cl->setContentsMargins(18, 12, 18, 12);
-		cl->setSpacing(6);
-		if (modo != Reanalisar) {
-			cl->addWidget(rotulo(t("🎛️ Cenas, Fontes e Mixer de áudio ficam encaixados no OBS, como sempre."), "aTexto"));
-		}
-		cl->addWidget(rotulo(t("🔄 Precisa refazer? No painel <b>NaveCast Studio</b>: <b>Reanalisar</b> ou <b>Plataformas</b>."), "aTexto"));
-		listaOrientacoes->addWidget(cartao);
-		listaOrientacoes->addStretch(2);
-		return;
-	}
-	// a plataforma desta tela
-	const Escolha *esc = nullptr;
-	int n = 0;
-	for (auto &e : escolhas) {
-		if (e.ativa && n++ == orientIdx) {
-			esc = &e;
-			break;
-		}
-	}
-	if (!esc) {
-		return;
-	}
-	const Escolha &e = *esc;
-	const PlataformaDef &d = PLATAFORMAS[e.def];
-	auto lg = new QLabel;
-	lg->setPixmap(logoPlataforma(d, 72));
-	lg->setAlignment(Qt::AlignCenter);
-	listaOrientacoes->addWidget(lg, 0, Qt::AlignHCenter);
-	auto tit = rotulo(t("%1%2").arg(nomeDe(e).toHtmlEscaped()).arg(e.principal ? t(" <span style='color:#1fffa9'>· principal</span>") : QString()),
-			  "aTitulo");
+	auto anim = new CarregadorNave;
+	anim->setPronto(true);
+	listaOrientacoes->addWidget(anim, 0, Qt::AlignHCenter);
+	auto tit = rotulo(t("Tudo pronto!"), "aTitulo");
 	tit->setAlignment(Qt::AlignCenter);
 	listaOrientacoes->addWidget(tit);
-	bool contaNoObs = e.principal && e.login && (strcmp(d.id, "youtube") == 0 || strcmp(d.id, "twitch") == 0);
-	QString como;
-	QString chat;
-	QPushButton *acao = nullptr;
-	if (strcmp(d.id, "youtube") == 0 && contaNoObs) {
-		como = t("Título e miniatura: clique em <b>Gerenciar transmissão</b>, no OBS.");
-		chat = t("💬 O chat já fica no OBS, à esquerda.");
-		acao = botao(t("Abrir Gerenciar transmissão"), "aSecundario");
-		connect(acao, &QPushButton::clicked, this, [url = d.paginaLive] {
-			if (!abrirGerenciarTransmissao()) {
-				abrirUrl(url);
-			}
-		});
-	} else if (strcmp(d.id, "twitch") == 0 && contaNoObs) {
-		como = t("Título e categoria: no <b>Gerenciador de transmissão</b> da Twitch.");
-		chat = t("💬 O chat já fica no OBS, à esquerda.");
-		acao = botao(t("Abrir o Gerenciador ↗"), "aSecundario");
-	} else if (strcmp(d.id, "youtube") == 0) {
-		como = t("Título e miniatura: no <b>YouTube Studio</b>, antes de começar.");
-		chat = t("💬 Deixe o YouTube Studio aberto para ver o chat.");
-		acao = botao(t("Abrir o YouTube Studio ↗"), "aSecundario");
-	} else if (strcmp(d.id, "twitch") == 0) {
-		como = t("Título e categoria: no <b>Gerenciador de transmissão</b>.");
-		chat = t("💬 Deixe o Gerenciador aberto para ver o chat.");
-		acao = botao(t("Abrir o Gerenciador ↗"), "aSecundario");
-	} else if (strcmp(d.id, "kick") == 0) {
-		como = t("Título e categoria: no painel da Kick, em <b>Stream</b>.");
-		chat = t("💬 Deixe o painel da Kick aberto para ver o chat.");
-		acao = botao(t("Abrir o painel da Kick ↗"), "aSecundario");
-	} else if (strcmp(d.id, "facebook") == 0) {
-		como = t("Título e onde publicar: no <b>Live Producer</b>.");
-		chat = t("💬 Deixe o Live Producer aberto para ver os comentários.");
-		acao = botao(t("Abrir o Live Producer ↗"), "aSecundario");
-	} else {
-		como = t("Título e chat ficam na própria plataforma.");
-		chat = t("💬 Deixe a página da live aberta para ver o chat.");
-	}
-	auto c = rotulo(como, "aSub");
-	c->setAlignment(Qt::AlignCenter);
-	listaOrientacoes->addWidget(c);
-	if (acao) {
-		if (!(strcmp(d.id, "youtube") == 0 && contaNoObs)) {
-			const char *url = d.paginaLive;
-			connect(acao, &QPushButton::clicked, this, [url] { abrirUrl(url); });
-		}
-		listaOrientacoes->addWidget(acao, 0, Qt::AlignHCenter);
-	}
+	auto txt = rotulo(t("Para entrar no ar: <b>Iniciar live</b> no estúdio ou <b>Iniciar transmissão</b> no OBS."), "aSub");
+	txt->setAlignment(Qt::AlignCenter);
+	listaOrientacoes->addWidget(txt);
+	bool algum = false;
 	auto cartao = new QFrame;
-	cartao->setObjectName("aCartaoDestaque");
+	cartao->setObjectName("aCartao");
 	auto cl = new QVBoxLayout(cartao);
-	cl->setContentsMargins(18, 12, 18, 12);
-	auto ct = rotulo(chat, "aTexto");
-	ct->setAlignment(Qt::AlignCenter);
-	cl->addWidget(ct);
-	if (!contaNoObs) {
-		auto dica = rotulo(t("Até sair o chat simultâneo no painel do Podcast Virtual."), "aDica");
-		dica->setAlignment(Qt::AlignCenter);
-		cl->addWidget(dica);
+	cl->setContentsMargins(16, 10, 16, 10);
+	cl->setSpacing(4);
+	for (auto &e : escolhas) {
+		if (!e.ativa) {
+			continue;
+		}
+		algum = true;
+		const PlataformaDef &d = PLATAFORMAS[e.def];
+		QString onde;
+		if (strcmp(d.id, "youtube") == 0) {
+			onde = t("Título e chat no YouTube Studio");
+		} else if (strcmp(d.id, "twitch") == 0) {
+			onde = t("Título e chat no Gerenciador");
+		} else if (strcmp(d.id, "kick") == 0) {
+			onde = t("Título e chat no painel da Kick");
+		} else if (strcmp(d.id, "facebook") == 0) {
+			onde = t("Título e comentários no Live Producer");
+		} else {
+			onde = t("Título e chat na própria plataforma");
+		}
+		auto linha = linhaTaxa(this, logoPlataforma(d, 28), t("<b>%1</b>").arg(nomeDe(e).toHtmlEscaped()), onde, QString(), t("#1fffa9"));
+		if (d.paginaLive && *d.paginaLive) {
+			auto abrir = botao(t("Abrir ↗"), "aSecundario");
+			const char *url = d.paginaLive;
+			connect(abrir, &QPushButton::clicked, this, [url] { abrirUrl(url); });
+			static_cast<QHBoxLayout *>(linha->layout())->addWidget(abrir, 0, Qt::AlignVCenter);
+		}
+		cl->addWidget(linha);
 	}
-	listaOrientacoes->addWidget(cartao);
+	if (algum) {
+		listaOrientacoes->addSpacing(4);
+		listaOrientacoes->addWidget(cartao);
+	} else {
+		delete cartao;
+	}
+	auto dica = rotulo(t("Para mudar depois: painel NaveCast Studio › <b>Plataformas</b> ou <b>Qualidade</b>."), "aDica");
+	dica->setAlignment(Qt::AlignCenter);
+	listaOrientacoes->addWidget(dica);
 	listaOrientacoes->addStretch(2);
 }

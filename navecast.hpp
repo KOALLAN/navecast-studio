@@ -32,6 +32,19 @@ public:
 	static void abrirAjustesTransmissao();
 	void atualizarSala();
 
+	// o painel que está aberto (o assistente usa para conectar a conta logo no começo)
+	static NaveCastPainel *atual();
+	bool vinculado() const { return !token.empty(); }
+	bool aguardando() const { return !codigo.empty(); }
+	QString nomeEstudio() const { return QString::fromStdString(estudioNome); }
+	QString codigoVinculo() const { return QString::fromStdString(codigo); }
+	QString erroVinculo() const { return ultimoErro; }
+	void conectar();         // abre o navegador para entrar na conta NaveCast (ou reabre a página do código)
+	void cancelarVinculo();
+
+signals:
+	void vinculoMudou(); // conectou, desconectou, começou ou cancelou o vínculo
+
 private:
 	// o que fica guardado no computador (plugin_config/navecast-studio/navecast.json)
 	std::string servidor;
@@ -43,18 +56,19 @@ private:
 	// vínculo em andamento
 	std::string codigo;
 	std::string segredo;
+	std::string caminhoCodigo; // a página do código (para abrir de novo)
 	qint64 codigoExpira = 0;
+	QString ultimoErro;
 
-	QLabel *titulo = nullptr;
-	QLabel *estado = nullptr;
-	QLabel *detalhe = nullptr;
+	QLabel *estado = nullptr;  // a bolinha com o estado, à direita do título
+	QLabel *detalhe = nullptr; // o nome do estúdio ou o código
 	QPushButton *botaoPrincipal = nullptr;
-	QPushButton *botaoPainel = nullptr;
-	QPushButton *botaoDesvincular = nullptr;
+	QPushButton *botaoCancelar = nullptr;
+	QPushButton *botaoMais = nullptr; // ⋯ : atualizar a sala, desvincular
 	QPushButton *botaoReanalisar = nullptr;
 	QPushButton *botaoPlataformas = nullptr;
+	QWidget *faixaVersao = nullptr;
 	QLabel *avisoVersao = nullptr;
-	QPushButton *botaoAtualizar = nullptr;
 	QTimer conferirTimer;
 	QTimer salaTimer;
 	QTimer comandoTimer; // Iniciar/Parar a live pedido pelo painel (60 s; 3 s com o painel aberto)
